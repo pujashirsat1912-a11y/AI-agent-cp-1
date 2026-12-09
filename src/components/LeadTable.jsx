@@ -3,7 +3,7 @@ import { TABS, fmt, formatPrice } from '../data.js'
 
 const ROWS_SHOWN = 8
 
-export default function LeadTable({ leads, tab, selLoc, clearLoc, waSent, calls, fileName }) {
+export default function LeadTable({ leads, tab, selLoc, clearLoc, fileName }) {
   const rows = useMemo(() => {
     const test = TABS.find((t) => t.id === tab).test
     return leads.filter((l) => test(l.budget) && (!selLoc || l.loc === selLoc))
@@ -35,8 +35,6 @@ export default function LeadTable({ leads, tab, selLoc, clearLoc, waSent, calls,
               <th>Phone</th>
               <th>Location</th>
               <th>Budget</th>
-              <th>WhatsApp</th>
-              <th>AI call</th>
             </tr>
           </thead>
           <tbody>
@@ -47,21 +45,11 @@ export default function LeadTable({ leads, tab, selLoc, clearLoc, waSent, calls,
                   <td>{l.phone}</td>
                   <td>{l.loc}</td>
                   <td>{formatPrice(l.budget)}</td>
-                  <td>
-                    <span className={`tag ${l.i < waSent ? 'ok' : 'wait'}`}>
-                      {l.i < waSent ? 'Sent' : 'Pending'}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`tag ${l.i < calls ? 'ok' : 'wait'}`}>
-                      {l.i < calls ? 'Called' : 'Queued'}
-                    </span>
-                  </td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={4}>
                   <div className="empty">No leads match this filter.</div>
                 </td>
               </tr>
@@ -71,7 +59,7 @@ export default function LeadTable({ leads, tab, selLoc, clearLoc, waSent, calls,
       </div>
 
       <div className="foot">
-        Showing {shown.length} of {fmt(rows.length)} leads from {fileName}.
+        Showing {shown.length} of {fmt(rows.length)} leads{fileName ? ` from ${fileName}` : ''}.
       </div>
     </section>
   )
