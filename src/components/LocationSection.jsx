@@ -1,29 +1,54 @@
 import { useMemo } from 'react'
-import { TABS, fmt, formatPrice } from '../data.js'
+import { fmt, formatPrice, matchesPriceGroup } from '../data.js'
 
-export default function LocationSection({ leads, tab, setTab, selLoc, setSelLoc }) {
+export default function LocationSection({
+  locations,
+  priceCounts,
+  priceGroups,
+  leads,
+  tab,
+  setTab,
+  selLoc,
+  setSelLoc,
+}) {
+  const tabs = [{ key: 'all', label: 'All prices' }, ...priceGroups]
   const tabCounts = useMemo(
-    () => TABS.map((t) => leads.filter((l) => t.test(l.budget)).length),
-    [leads]
+    () => tabs.map((item) => item.key === 'all'
+      ? priceCounts.all ?? leads.length
+      : priceCounts[item.key] ?? leads.filter((lead) => matchesPriceGroup(lead, item.key)).length),
+    [priceCounts, leads, priceGroups]
+  )
+  const hasPriceData = leads.some((lead) =>
+    Number.isFinite(lead.budget) || Boolean(lead.priceGroup)
   )
 
   const { list, total } = useMemo(() => {
-    const test = TABS.find((t) => t.id === tab).test
+    if (tab === 'all') {
+      return {
+        list: locations,
+        total: locations.reduce((sum, location) => sum + location.n, 0),
+      }
+    }
+
     const map = {}
     for (const l of leads) {
-      if (!test(l.budget)) continue
+      if (!matchesPriceGroup(l, tab)) continue
       const m = (map[l.loc] ||= { n: 0, sum: 0 })
       m.n++
-      m.sum += l.budget
+      if (Number.isFinite(l.budget)) m.sum += l.budget
     }
     const rows = Object.keys(map)
-      .map((loc) => ({ loc, n: map[loc].n, avg: map[loc].sum / map[loc].n }))
+      .map((loc) => ({
+        loc,
+        n: map[loc].n,
+        avg: map[loc].n ? map[loc].sum / map[loc].n : null,
+      }))
       .sort((a, b) => b.n - a.n)
     return { list: rows, total: rows.reduce((s, x) => s + x.n, 0) }
-  }, [leads, tab])
+  }, [leads, locations, tab])
 
   const max = list.length ? list[0].n : 1
-  const tabLabel = TABS.find((t) => t.id === tab).label
+  const tabLabel = tabs.find((item) => item.key === tab)?.label ?? 'selected price range'
 
   return (
     <section className="card" aria-labelledby="locH">
@@ -36,20 +61,22 @@ export default function LocationSection({ leads, tab, setTab, selLoc, setSelLoc 
               : `Lead count per area with budget ${tabLabel}`}
           </p>
         </div>
-        <div className="tabs" role="tablist" aria-label="Price range">
-          {TABS.map((t, i) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              className="tab"
-              aria-selected={t.id === tab}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label} <span>{fmt(tabCounts[i])}</span>
-            </button>
-          ))}
-        </div>
+        {hasPriceData && (
+          <div className="tabs" role="tablist" aria-label="Price range">
+            {tabs.map((item, index) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                className="tab"
+                aria-selected={item.key === tab}
+                onClick={() => setTab(item.key)}
+              >
+                {item.label} <span>{fmt(tabCounts[index])}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="card-body">
@@ -78,7 +105,7 @@ export default function LocationSection({ leads, tab, setTab, selLoc, setSelLoc 
                 </span>
                 <span className="meta">
                   <span>{total ? ((x.n / total) * 100).toFixed(1) : 0}% of leads</span>
-                  <span>Avg {formatPrice(x.avg)}</span>
+                  {Number.isFinite(x.avg) && <span>Avg {formatPrice(x.avg)}</span>}
                 </span>
               </button>
             ))}

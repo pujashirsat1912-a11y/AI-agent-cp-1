@@ -5,18 +5,25 @@ import LocationSection from './components/LocationSection.jsx'
 import LeadTable from './components/LeadTable.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
 
+const EMPTY_RESULT = {
+  summary: { totalLeads: 0, locations: 0 },
+  priceCounts: { all: 0 },
+  priceGroups: [],
+  totals: { byBhk: {}, byPrice: { all: 0 } },
+  locations: [],
+  leads: [],
+}
+
 export default function App() {
-  const [leads, setLeads] = useState([])
-  const [fileName, setFileName] = useState('')
+  const [result, setResult] = useState(EMPTY_RESULT)
   const [tab, setTab] = useState('all')
   const [selLoc, setSelLoc] = useState(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [whatsappOn, setWhatsappOn] = useState(false)
   const [voiceOn, setVoiceOn] = useState(false)
 
-  function handleLoad(list, name) {
-    setLeads(list.map((l, i) => ({ ...l, i })))
-    setFileName(name)
+  function handleUploaded(data) {
+    setResult(data)
     setTab('all')
     setSelLoc(null)
   }
@@ -48,10 +55,13 @@ export default function App() {
           </div>
         </header>
 
-        <Stats leads={leads} />
+        <Stats summary={result.summary} totals={result.totals} priceGroups={result.priceGroups} />
 
         <LocationSection
-          leads={leads}
+          locations={result.locations}
+          priceCounts={result.priceCounts}
+          priceGroups={result.priceGroups}
+          leads={result.leads}
           tab={tab}
           setTab={setTab}
           selLoc={selLoc}
@@ -59,15 +69,17 @@ export default function App() {
         />
 
         <LeadTable
-          leads={leads}
+          leads={result.leads}
+          priceGroups={result.priceGroups}
           tab={tab}
           selLoc={selLoc}
           clearLoc={() => setSelLoc(null)}
-          fileName={fileName}
         />
       </main>
 
-      {uploadOpen && <UploadDialog onClose={() => setUploadOpen(false)} onLoad={handleLoad} />}
+      {uploadOpen && (
+        <UploadDialog onClose={() => setUploadOpen(false)} onUploaded={handleUploaded} />
+      )}
     </div>
   )
 }

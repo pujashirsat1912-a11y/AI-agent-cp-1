@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { fmt, parseCSV } from '../data.js'
 import { UploadIcon } from './Icons.jsx'
+import { normalizeN8nResult } from '../n8nResult.js'
 
-export default function UploadDialog({ onClose, onLoad }) {
+const N8N_URL = 'https://instcpai.app.n8n.cloud/webhook-test/lead-upload'
+
+export default function UploadDialog({ onClose, onUploaded }) {
   const [msg, setMsg] = useState(null) // { text, error }
   const [over, setOver] = useState(false)
+  const [file, setFile] = useState(null)
+  const [sending, setSending] = useState(false)
   const fileRef = useRef(null)
   const doneRef = useRef(null)
 
@@ -17,28 +21,47 @@ export default function UploadDialog({ onClose, onLoad }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  function finish(list, name, skipped = 0) {
-    onLoad(list, name)
-    const locs = new Set(list.map((l) => l.loc)).size
-    setMsg({
-      text:
-        `Loaded ${fmt(list.length)} leads from ${name} across ${locs} locations.` +
-        (skipped ? ` ${skipped} rows were skipped.` : ''),
-    })
+  function selectFile(nextFile) {
+    const name = nextFile.name.toLowerCase()
+    if (!name.endsWith('.csv') && !name.endsWith('.xlsx')) {
+      setMsg({ text: 'Choose a CSV or Excel .xlsx file.', error: true })
+      setFile(null)
+      return
+    }
+    setFile(nextFile)
+    setMsg(null)
   }
 
-  function readFile(file) {
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const { leads, skipped } = parseCSV(String(reader.result))
-        finish(leads, file.name, skipped)
-      } catch (err) {
-        setMsg({ text: err.message, error: true })
+  async function sendToN8n() {
+    if (!file || sending) return
+    setSending(true)
+    setMsg(null)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch(N8N_URL, { method: 'POST', body: formData })
+      if (!response.ok) {
+        throw new Error(`n8n returned HTTP ${response.status} ${response.statusText}.`)
       }
+      let responseData
+      try {
+        responseData = await response.json()
+      } catch {
+        throw new Error('n8n returned a successful status but the response was not valid JSON.')
+      }
+      const data = normalizeN8nResult(responseData)
+      onUploaded(data)
+      setMsg({ text: `Loaded ${data.summary.totalLeads} leads from ${file.name}.` })
+    } catch (err) {
+      setMsg({
+        text: err instanceof Error
+          ? `Could not upload file: ${err.message}`
+          : 'Could not upload file. Check your connection and try again.',
+        error: true,
+      })
+    } finally {
+      setSending(false)
     }
-    reader.onerror = () => setMsg({ text: 'The file could not be read.', error: true })
-    reader.readAsText(file)
   }
 
   return (
@@ -46,10 +69,8 @@ export default function UploadDialog({ onClose, onLoad }) {
       <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH">
         <h2 id="dlgH">Upload leads</h2>
         <p>
-          Choose a CSV file with the columns <code>name</code>, <code>phone</code>,{' '}
-          <code>location</code> and <code>budget</code>. Rows missing these values are skipped.
-          Budget can be in lakh (65), rupees
-          (6500000) or text like 1.2 Cr.
+          Choose a CSV or Excel (.xlsx) file. The file is sent to the n8n backend when you click
+          Upload Leads to AI.
         </p>
 
         <div
@@ -61,18 +82,18 @@ export default function UploadDialog({ onClose, onLoad }) {
             e.preventDefault()
             setOver(false)
             const f = e.dataTransfer.files[0]
-            if (f) readFile(f)
+            if (f) selectFile(f)
           }}
         >
           <UploadIcon size={28} />
-          <div>Drop a CSV file here</div>
+          <div>Drop a CSV or Excel file here</div>
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             hidden
             onChange={(e) => {
-              if (e.target.files[0]) readFile(e.target.files[0])
+              if (e.target.files[0]) selectFile(e.target.files[0])
               e.target.value = ''
             }}
           />
@@ -81,9 +102,18 @@ export default function UploadDialog({ onClose, onLoad }) {
           </button>
         </div>
 
-        {msg && <div className={`msg ${msg.error ? 'err' : ''}`}>{msg.text}</div>}
+        {file && <div className="msg">{file.name}</div>}
+        {msg && <div className={`msg ${msg.error ? 'err' : ''}`} role={msg.error ? 'alert' : 'status'}>{msg.text}</div>}
 
         <div className="row">
+          <button
+            type="button"
+            className="btn"
+            disabled={!file || sending}
+            onClick={sendToN8n}
+          >
+            {sending ? 'Sending...' : 'Upload Leads to AI'}
+          </button>
           <button type="button" className="btn primary" ref={doneRef} onClick={onClose}>
             Done
           </button>

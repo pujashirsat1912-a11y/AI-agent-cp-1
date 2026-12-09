@@ -1,14 +1,23 @@
 import { useMemo } from 'react'
 import { fmt } from '../data.js'
 
-export default function Stats({ leads }) {
-  const n = leads.length
-  const locCount = useMemo(() => new Set(leads.map((l) => l.loc)).size, [leads])
-
-  const items = [
-    { label: 'Total Leads', value: n, note: 'uploaded records', color: '--c-blue' },
-    { label: 'Locations', value: locCount, note: 'in uploaded records', color: '--c-cyan' },
-  ]
+export default function Stats({ summary, totals, priceGroups }) {
+  const items = useMemo(() => [
+    { label: 'Total Leads', value: summary.totalLeads, note: 'uploaded records', color: '--c-blue' },
+    { label: 'Locations', value: summary.locations, note: 'in uploaded records', color: '--c-cyan' },
+    ...Object.entries(totals.byBhk).map(([label, value]) => ({
+      label,
+      value,
+      note: 'leads by configuration',
+      color: '--c-violet',
+    })),
+    ...priceGroups.map((group) => ({
+      label: group.label,
+      value: totals.byPrice[group.key] ?? 0,
+      note: 'leads by budget',
+      color: '--c-green',
+    })),
+  ], [summary, totals, priceGroups])
 
   return (
     <section className="stats" aria-label="Summary">
