@@ -1,15 +1,34 @@
 import { useMemo } from 'react'
-import { TABS, fmt, formatPrice } from '../data.js'
+import { fmt, formatPrice, matchesPriceGroup } from '../data.js'
 
 const ROWS_SHOWN = 8
 
-export default function LeadTable({ leads, tab, selLoc, clearLoc, fileName }) {
+function displayDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-IN')
+}
+
+export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc }) {
   const rows = useMemo(() => {
-    const test = TABS.find((t) => t.id === tab).test
-    return leads.filter((l) => test(l.budget) && (!selLoc || l.loc === selLoc))
+    return leads.filter((lead) =>
+      (tab === 'all' || matchesPriceGroup(lead, tab)) &&
+      (!selLoc || lead.loc === selLoc)
+    )
   }, [leads, tab, selLoc])
 
   const shown = rows.slice(0, ROWS_SHOWN)
+  const optionalColumns = [
+    ['email', 'Email'],
+    ['campaign', 'Campaign'],
+    ['bhk', 'BHK'],
+    ['configuration', 'Configuration'],
+    ['siteVisit', 'Site visit'],
+    ['feedback', 'Feedback'],
+    ['dateTime', 'Date'],
+    ['priceGroup', 'Price group'],
+    ['budgetSource', 'Budget source'],
+  ].filter(([key]) => leads.some((lead) => lead[key] !== undefined && lead[key] !== ''))
 
   return (
     <section className="card" aria-labelledby="tblH">
@@ -33,23 +52,33 @@ export default function LeadTable({ leads, tab, selLoc, clearLoc, fileName }) {
             <tr>
               <th>Name</th>
               <th>Phone</th>
+              {optionalColumns.map(([, label]) => <th key={label}>{label}</th>)}
               <th>Location</th>
               <th>Budget</th>
             </tr>
           </thead>
           <tbody>
             {shown.length ? (
-              shown.map((l) => (
-                <tr key={l.i}>
+              shown.map((l, index) => (
+                <tr key={l.i ?? index}>
                   <td>{l.name}</td>
                   <td>{l.phone}</td>
+                  {optionalColumns.map(([key]) => (
+                    <td key={key}>
+                      {key === 'dateTime'
+                        ? displayDate(l[key])
+                        : key === 'priceGroup'
+                          ? priceGroups.find((group) => group.key === l[key])?.label ?? l[key]
+                          : l[key] || ''}
+                    </td>
+                  ))}
                   <td>{l.loc}</td>
-                  <td>{formatPrice(l.budget)}</td>
+                  <td>{Number.isFinite(l.budget) ? formatPrice(l.budget) : 'N/A'}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={4}>
+                <td colSpan={optionalColumns.length + 4}>
                   <div className="empty">No leads match this filter.</div>
                 </td>
               </tr>
@@ -59,7 +88,7 @@ export default function LeadTable({ leads, tab, selLoc, clearLoc, fileName }) {
       </div>
 
       <div className="foot">
-        Showing {shown.length} of {fmt(rows.length)} leads{fileName ? ` from ${fileName}` : ''}.
+        Showing {shown.length} of {fmt(rows.length)} leads.
       </div>
     </section>
   )

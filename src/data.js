@@ -20,6 +20,14 @@ export const TABS = [
   { id: '100', label: 'Above ₹1Cr', test: (b) => b >= 100 },
 ]
 
+export const DEFAULT_PRICE_GROUPS = TABS.slice(1).map(({ id, label }) => ({ key: id, label }))
+
+export function matchesPriceGroup(lead, key) {
+  if (lead.priceGroup) return lead.priceGroup === key
+  const group = TABS.find((item) => item.id === key)
+  return group ? group.test(lead.budget) : false
+}
+
 // ---- CSV parsing ----
 function splitLine(line) {
   const out = []
