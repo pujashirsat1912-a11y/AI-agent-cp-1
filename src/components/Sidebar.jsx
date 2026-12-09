@@ -1,4 +1,5 @@
 import { BuildingIcon, DashboardIcon, UploadIcon, ChatIcon, MicIcon } from './Icons.jsx'
+import { fmt } from '../data.js'
 
 function Switch({ on, onClick, label }) {
   return (
@@ -15,6 +16,7 @@ function Switch({ on, onClick, label }) {
 
 export default function Sidebar({
   onUpload,
+  totalLeads,
   whatsappOn,
   onWhatsappChange,
   voiceOn,
@@ -53,12 +55,16 @@ export default function Sidebar({
             <Switch
               on={whatsappOn}
               onClick={onWhatsappChange}
-              label="Toggle WhatsApp messages"
+              label="Enable WhatsApp automation"
             />
           </div>
           <div className={`ctl-state ${whatsappOn ? 'on' : 'off'}`}>
             {whatsappOn ? 'ON' : 'OFF'}
           </div>
+          <p className="ctl-note">{fmt(totalLeads)} leads available to message</p>
+          <button type="button" className="automation-action" disabled>
+            Send WhatsApp to {fmt(totalLeads)} leads
+          </button>
         </div>
 
         <div className="ctl">
@@ -67,14 +73,18 @@ export default function Sidebar({
             <Switch
               on={voiceOn}
               onClick={onVoiceChange}
-              label="Toggle AI voice calls"
+              label="Enable AI voice calls"
             />
           </div>
           <div className={`ctl-state ${voiceOn ? 'on' : 'off'}`}>
             {voiceOn ? 'ON' : 'OFF'}
           </div>
+          <p className="ctl-note">{fmt(totalLeads)} leads available to call</p>
+          <button type="button" className="automation-action" disabled>
+            Call {fmt(totalLeads)} leads
+          </button>
         </div>
-        <p className="ctl-note">Switches show status only; no messaging or calling service is connected.</p>
+        <p className="ctl-note">Switches update the UI only; connect providers to send or call.</p>
       </div>
     </aside>
   )

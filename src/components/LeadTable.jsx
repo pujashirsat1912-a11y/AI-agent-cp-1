@@ -1,12 +1,38 @@
 import { useMemo } from 'react'
 import { fmt, formatPrice, matchesPriceGroup } from '../data.js'
 
-const ROWS_SHOWN = 8
+const COLUMN_DEFS = [
+  { key: 'name', label: 'Name', always: true },
+  { key: 'phone', label: 'Phone', always: true },
+  { key: 'email', label: 'Email' },
+  { key: 'loc', label: 'Location', always: true },
+  { key: 'campaign', label: 'Campaign' },
+  { key: 'bhk', label: 'BHK' },
+  { key: 'configuration', label: 'Configuration' },
+  { key: 'budget', label: 'Budget', always: true },
+  { key: 'priceGroup', label: 'Price group' },
+  { key: 'siteVisit', label: 'Site visit' },
+  { key: 'feedback', label: 'Feedback' },
+  { key: 'dateTime', label: 'Date' },
+  { key: 'budgetSource', label: 'Budget source' },
+]
 
 function displayDate(value) {
   if (!value) return ''
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-IN')
+}
+
+function displayValue(lead, key, priceGroups) {
+  const value = key === 'budget' ? lead.budget : lead[key]
+  if (value === undefined || value === null || value === '') return '—'
+  if (key === 'budget') return Number.isFinite(value) ? formatPrice(value) : '—'
+  if (key === 'dateTime') return displayDate(value)
+  if (key === 'priceGroup') {
+    return priceGroups.find((group) => group.key === value)?.label ?? value
+  }
+  if (key === 'siteVisit') return String(value).replace(/_+/g, ' ').trim()
+  return value
 }
 
 export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc }) {
@@ -17,18 +43,9 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
     )
   }, [leads, tab, selLoc])
 
-  const shown = rows.slice(0, ROWS_SHOWN)
-  const optionalColumns = [
-    ['email', 'Email'],
-    ['campaign', 'Campaign'],
-    ['bhk', 'BHK'],
-    ['configuration', 'Configuration'],
-    ['siteVisit', 'Site visit'],
-    ['feedback', 'Feedback'],
-    ['dateTime', 'Date'],
-    ['priceGroup', 'Price group'],
-    ['budgetSource', 'Budget source'],
-  ].filter(([key]) => leads.some((lead) => lead[key] !== undefined && lead[key] !== ''))
+  const columns = COLUMN_DEFS.filter(({ key, always }) =>
+    always || leads.some((lead) => lead[key] !== undefined && lead[key] !== null && lead[key] !== '')
+  )
 
   return (
     <section className="card" aria-labelledby="tblH">
@@ -50,35 +67,23 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Phone</th>
-              {optionalColumns.map(([, label]) => <th key={label}>{label}</th>)}
-              <th>Location</th>
-              <th>Budget</th>
+              {columns.map(({ key, label }) => <th key={key}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
-            {shown.length ? (
-              shown.map((l, index) => (
+            {rows.length ? (
+              rows.map((l, index) => (
                 <tr key={l.i ?? index}>
-                  <td>{l.name}</td>
-                  <td>{l.phone}</td>
-                  {optionalColumns.map(([key]) => (
-                    <td key={key}>
-                      {key === 'dateTime'
-                        ? displayDate(l[key])
-                        : key === 'priceGroup'
-                          ? priceGroups.find((group) => group.key === l[key])?.label ?? l[key]
-                          : l[key] || ''}
+                  {columns.map(({ key }) => (
+                    <td className={['name', 'email', 'loc', 'campaign', 'feedback'].includes(key) ? 'cell-wrap' : ''} key={key}>
+                      {displayValue(l, key, priceGroups)}
                     </td>
                   ))}
-                  <td>{l.loc}</td>
-                  <td>{Number.isFinite(l.budget) ? formatPrice(l.budget) : 'N/A'}</td>
                 </tr>
               ))
             ) : (
               <tr>
-                <td colSpan={optionalColumns.length + 4}>
+                <td colSpan={columns.length}>
                   <div className="empty">No leads match this filter.</div>
                 </td>
               </tr>
@@ -88,7 +93,7 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
       </div>
 
       <div className="foot">
-        Showing {shown.length} of {fmt(rows.length)} leads.
+        Showing all {fmt(rows.length)} matching leads.
       </div>
     </section>
   )

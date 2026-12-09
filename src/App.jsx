@@ -32,6 +32,7 @@ export default function App() {
     <div className="app">
       <Sidebar
         onUpload={() => setUploadOpen(true)}
+        totalLeads={result.leads.length}
         whatsappOn={whatsappOn}
         onWhatsappChange={() => setWhatsappOn((value) => !value)}
         voiceOn={voiceOn}
