@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fmt, genLeads, parseCSV } from '../data.js'
+import { fmt, parseCSV } from '../data.js'
 import { UploadIcon } from './Icons.jsx'
 
 export default function UploadDialog({ onClose, onLoad }) {
@@ -22,8 +22,7 @@ export default function UploadDialog({ onClose, onLoad }) {
     const locs = new Set(list.map((l) => l.loc)).size
     setMsg({
       text:
-        `Loaded ${fmt(list.length)} leads from ${name} across ${locs} locations. ` +
-        'WhatsApp and AI call counters were reset.' +
+        `Loaded ${fmt(list.length)} leads from ${name} across ${locs} locations.` +
         (skipped ? ` ${skipped} rows were skipped.` : ''),
     })
   }
@@ -48,7 +47,8 @@ export default function UploadDialog({ onClose, onLoad }) {
         <h2 id="dlgH">Upload leads</h2>
         <p>
           Choose a CSV file with the columns <code>name</code>, <code>phone</code>,{' '}
-          <code>location</code> and <code>budget</code>. Budget can be in lakh (65), rupees
+          <code>location</code> and <code>budget</code>. Rows missing these values are skipped.
+          Budget can be in lakh (65), rupees
           (6500000) or text like 1.2 Cr.
         </p>
 
@@ -84,9 +84,6 @@ export default function UploadDialog({ onClose, onLoad }) {
         {msg && <div className={`msg ${msg.error ? 'err' : ''}`}>{msg.text}</div>}
 
         <div className="row">
-          <button type="button" className="btn" onClick={() => finish(genLeads(2540), 'demo file')}>
-            Use demo file (2,540 leads)
-          </button>
           <button type="button" className="btn primary" ref={doneRef} onClick={onClose}>
             Done
           </button>

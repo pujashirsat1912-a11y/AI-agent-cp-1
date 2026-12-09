@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { genLeads } from './data.js'
+import { useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
 import Stats from './components/Stats.jsx'
 import LocationSection from './components/LocationSection.jsx'
@@ -7,51 +6,29 @@ import LeadTable from './components/LeadTable.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
 
 export default function App() {
-  const [leads, setLeads] = useState(() => genLeads())
-  const [fileName, setFileName] = useState('demo file')
+  const [leads, setLeads] = useState([])
+  const [fileName, setFileName] = useState('')
   const [tab, setTab] = useState('all')
   const [selLoc, setSelLoc] = useState(null)
-  const [wa, setWa] = useState(false) // WhatsApp to all
-  const [voice, setVoice] = useState(false) // AI voice call
-  const [waSent, setWaSent] = useState(1420)
-  const [calls, setCalls] = useState(980)
   const [uploadOpen, setUploadOpen] = useState(false)
-
-  const total = leads.length
-
-  // Demo simulation. Replace this block with real API calls to your
-  // WhatsApp and voice calling services.
-  useEffect(() => {
-    if (!wa && !voice) return
-    const id = setInterval(() => {
-      if (wa) setWaSent((v) => Math.min(total, v + 20 + Math.floor(Math.random() * 26)))
-      if (voice) setCalls((v) => Math.min(total, v + 8 + Math.floor(Math.random() * 9)))
-    }, 1000)
-    return () => clearInterval(id)
-  }, [wa, voice, total])
+  const [whatsappOn, setWhatsappOn] = useState(false)
+  const [voiceOn, setVoiceOn] = useState(false)
 
   function handleLoad(list, name) {
     setLeads(list.map((l, i) => ({ ...l, i })))
     setFileName(name)
     setTab('all')
     setSelLoc(null)
-    setWaSent(0)
-    setCalls(0)
-    setWa(false)
-    setVoice(false)
   }
 
   return (
     <div className="app">
       <Sidebar
-        wa={wa}
-        voice={voice}
-        onWa={() => setWa((v) => !v)}
-        onVoice={() => setVoice((v) => !v)}
-        waSent={waSent}
-        calls={calls}
-        total={total}
         onUpload={() => setUploadOpen(true)}
+        whatsappOn={whatsappOn}
+        onWhatsappChange={() => setWhatsappOn((value) => !value)}
+        voiceOn={voiceOn}
+        onVoiceChange={() => setVoiceOn((value) => !value)}
       />
 
       <main className="main">
@@ -61,10 +38,6 @@ export default function App() {
             <p>Lead-to-Sales Automation</p>
           </div>
           <div className="top-right">
-            <span className={`pill ${wa || voice ? 'live' : 'idle'}`}>
-              <i />
-              <span>{wa || voice ? 'Live' : 'Paused'}</span>
-            </span>
             <div className="user">
               <div className="avatar" aria-hidden="true">R</div>
               <div>
@@ -75,7 +48,7 @@ export default function App() {
           </div>
         </header>
 
-        <Stats leads={leads} waSent={waSent} calls={calls} />
+        <Stats leads={leads} />
 
         <LocationSection
           leads={leads}
@@ -90,8 +63,6 @@ export default function App() {
           tab={tab}
           selLoc={selLoc}
           clearLoc={() => setSelLoc(null)}
-          waSent={waSent}
-          calls={calls}
           fileName={fileName}
         />
       </main>

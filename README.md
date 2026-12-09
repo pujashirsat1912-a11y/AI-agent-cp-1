@@ -4,6 +4,5 @@ npm install
 npm run dev      # open the printed local URL
 npm run build    # production build in dist/
 
-Upload CSV columns: name, phone, location, budget (lakh, rupees, or text like 1.2 Cr).
-The WhatsApp and AI voice call switches are a demo simulation in src/App.jsx (the useEffect block).
-Replace it with real API calls to your WhatsApp and calling services.
+Upload a CSV with the columns name, phone, location, and budget. Rows missing required values are
+skipped. Budget accepts lakh (65), rupees (6500000), or text such as 1.2 Cr.

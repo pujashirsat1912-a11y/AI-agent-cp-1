@@ -1,4 +1,3 @@
-import { fmt } from '../data.js'
 import { BuildingIcon, DashboardIcon, UploadIcon, ChatIcon, MicIcon } from './Icons.jsx'
 
 function Switch({ on, onClick, label }) {
@@ -14,10 +13,13 @@ function Switch({ on, onClick, label }) {
   )
 }
 
-export default function Sidebar({ wa, voice, onWa, onVoice, waSent, calls, total, onUpload }) {
-  const waText = `${wa ? (waSent >= total ? 'ON · All ' : 'ON · Sending · ') : 'OFF · '}${fmt(waSent)} of ${fmt(total)} sent`
-  const voiceText = `${voice ? (calls >= total ? 'ON · All ' : 'ON · Calling · ') : 'OFF · '}${fmt(calls)} of ${fmt(total)} called`
-
+export default function Sidebar({
+  onUpload,
+  whatsappOn,
+  onWhatsappChange,
+  voiceOn,
+  onVoiceChange,
+}) {
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="brand">
@@ -45,24 +47,34 @@ export default function Sidebar({ wa, voice, onWa, onVoice, waSent, calls, total
 
       <div>
         <p className="eyebrow">AI automation</p>
-
         <div className="ctl">
           <div className="ctl-row">
-            <div className="ctl-title"><ChatIcon /> Send WhatsApp to all</div>
-            <Switch on={wa} onClick={onWa} label="Send WhatsApp message to all leads" />
+            <div className="ctl-title"><ChatIcon /> WhatsApp messages</div>
+            <Switch
+              on={whatsappOn}
+              onClick={onWhatsappChange}
+              label="Toggle WhatsApp messages"
+            />
           </div>
-          <p className="ctl-note">Sends the intro message to every lead in the list.</p>
-          <div className={`ctl-state ${wa ? 'on' : 'off'}`}>{waText}</div>
+          <div className={`ctl-state ${whatsappOn ? 'on' : 'off'}`}>
+            {whatsappOn ? 'ON' : 'OFF'}
+          </div>
         </div>
 
         <div className="ctl">
           <div className="ctl-row">
-            <div className="ctl-title"><MicIcon /> AI Voice Call</div>
-            <Switch on={voice} onClick={onVoice} label="AI voice call to leads" />
+            <div className="ctl-title"><MicIcon /> AI voice call</div>
+            <Switch
+              on={voiceOn}
+              onClick={onVoiceChange}
+              label="Toggle AI voice calls"
+            />
           </div>
-          <p className="ctl-note">AI agent calls leads one after another.</p>
-          <div className={`ctl-state ${voice ? 'on' : 'off'}`}>{voiceText}</div>
+          <div className={`ctl-state ${voiceOn ? 'on' : 'off'}`}>
+            {voiceOn ? 'ON' : 'OFF'}
+          </div>
         </div>
+        <p className="ctl-note">Switches show status only; no messaging or calling service is connected.</p>
       </div>
     </aside>
   )
