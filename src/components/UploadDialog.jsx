@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { UploadIcon } from './Icons.jsx'
 import { normalizeN8nResult } from '../n8nResult.js'
-
-const N8N_URL = 'https://instcpai.app.n8n.cloud/webhook-test/lead-upload'
+import { N8N_LEAD_WEBHOOK_URL } from '../n8n.js'
 
 export default function UploadDialog({ onClose, onUploaded }) {
   const [msg, setMsg] = useState(null) // { text, error }
@@ -39,7 +38,7 @@ export default function UploadDialog({ onClose, onUploaded }) {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const response = await fetch(N8N_URL, { method: 'POST', body: formData })
+      const response = await fetch(N8N_LEAD_WEBHOOK_URL, { method: 'POST', body: formData })
       if (!response.ok) {
         throw new Error(`n8n returned HTTP ${response.status} ${response.statusText}.`)
       }

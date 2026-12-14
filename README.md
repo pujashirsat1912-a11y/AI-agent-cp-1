@@ -12,3 +12,12 @@ webhook must return JSON with lead rows for the dashboard to update. Rows must i
 location's BHK groups. The dashboard maps available lead fields, filters using the response's
 price-group keys, and derives missing summary and grouping data from the returned leads. Keep the
 n8n workflow listening for test events while uploading.
+
+To fetch leads from Google Sheets, enable **Get File from Google sheets** in the sidebar and click
+the fetch button. The app sends `{"action":"google_sheets"}` to the existing n8n lead webhook URL,
+which should route this action separately from file uploads and return JSON with `success: true`
+and a `leads` array. A successful fetch replaces the current dashboard leads.
+
+The dashboard includes a follow-up table for all leads. WhatsApp webhook responses are shown per
+lead when returned response rows include a matching lead ID, phone number, or email; the overall
+webhook message is shown in the sidebar.

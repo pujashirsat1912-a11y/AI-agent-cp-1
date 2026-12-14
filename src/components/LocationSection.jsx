@@ -32,7 +32,7 @@ export default function LocationSection({
 
     const map = {}
     for (const l of leads) {
-      if (!matchesPriceGroup(l, tab)) continue
+      if (!l.loc || !matchesPriceGroup(l, tab)) continue
       const m = (map[l.loc] ||= { n: 0, sum: 0 })
       m.n++
       if (Number.isFinite(l.budget)) m.sum += l.budget

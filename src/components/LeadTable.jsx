@@ -9,6 +9,9 @@ const COLUMN_DEFS = [
   { key: 'campaign', label: 'Campaign' },
   { key: 'bhk', label: 'BHK' },
   { key: 'configuration', label: 'Configuration' },
+  { key: 'source', label: 'Source' },
+  { key: 'status', label: 'Status' },
+  { key: 'whatsappResponse', label: 'WhatsApp response', always: true },
   { key: 'budget', label: 'Budget', always: true },
   { key: 'priceGroup', label: 'Price group' },
   { key: 'siteVisit', label: 'Site visit' },
@@ -76,7 +79,9 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
                 <tr key={l.i ?? index}>
                   {columns.map(({ key }) => (
                     <td className={['name', 'email', 'loc', 'campaign', 'feedback'].includes(key) ? 'cell-wrap' : ''} key={key}>
-                      {displayValue(l, key, priceGroups)}
+                      {key === 'whatsappResponse'
+                        ? (l.whatsappResponse || '—')
+                        : displayValue(l, key, priceGroups)}
                     </td>
                   ))}
                 </tr>

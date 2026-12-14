@@ -1,7 +1,7 @@
 import { BuildingIcon, DashboardIcon, UploadIcon, ChatIcon, MicIcon } from './Icons.jsx'
 import { fmt } from '../data.js'
 
-function Switch({ on, onClick, label }) {
+function Switch({ on, onClick, label, disabled = false }) {
   return (
     <button
       type="button"
@@ -9,6 +9,7 @@ function Switch({ on, onClick, label }) {
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
     />
   )
@@ -21,6 +22,14 @@ export default function Sidebar({
   onWhatsappChange,
   voiceOn,
   onVoiceChange,
+  sheetsOn,
+  onSheetsChange,
+  sheetsFetching,
+  sheetsStatus,
+  onFetchSheets,
+  whatsappSending,
+  whatsappStatus,
+  onSendWhatsapp,
 }) {
   return (
     <aside className="side" aria-label="Sidebar">
@@ -45,6 +54,43 @@ export default function Sidebar({
         <button type="button" className="btn-upload" onClick={onUpload}>
           <UploadIcon /> Upload Leads
         </button>
+        <br />
+        <div className="ctl">
+          <div className="ctl-row">
+            <div className="ctl-title">Get File from Google sheets</div>
+            <Switch
+              on={sheetsOn}
+              onClick={onSheetsChange}
+              label="Enable getting files from Google Sheets"
+              disabled={sheetsFetching}
+            />
+          </div>
+          <div className={`ctl-state ${sheetsOn ? 'on' : 'off'}`}>
+            {sheetsOn ? 'ON' : 'OFF'}
+          </div>
+          <p className="ctl-note">Connect Google Sheets to fetch files.</p>
+          {sheetsOn && (
+            <>
+              <button
+                type="button"
+                className={`automation-action sheets-fetch-action ${sheetsFetching ? 'is-loading' : ''}`}
+                disabled={sheetsFetching}
+                onClick={onFetchSheets}
+              >
+                {sheetsFetching && <span className="loading-spinner" aria-hidden="true" />}
+                {sheetsFetching ? 'Fetching file from Google Sheets...' : 'Get Leads from Google Sheets'}
+              </button>
+              {sheetsStatus && (
+                <p
+                  className={`automation-status ${sheetsStatus.error ? 'error' : 'success'}`}
+                  role={sheetsStatus.error ? 'alert' : 'status'}
+                >
+                  {sheetsStatus.text}
+                </p>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       <div>
@@ -62,9 +108,21 @@ export default function Sidebar({
             {whatsappOn ? 'ON' : 'OFF'}
           </div>
           <p className="ctl-note">{fmt(totalLeads)} leads available to message</p>
-          <button type="button" className="automation-action" disabled>
-            Send WhatsApp to {fmt(totalLeads)} leads
+          <button
+            type="button"
+            className="automation-action"
+            disabled={!whatsappOn || totalLeads === 0 || whatsappSending}
+            onClick={onSendWhatsapp}
+          >
+            {whatsappSending
+              ? 'Sending WhatsApp...'
+              : `Send WhatsApp to ${fmt(totalLeads)} leads`}
           </button>
+          {whatsappStatus && (
+            <p className={`automation-status ${whatsappStatus.error ? 'error' : 'success'}`}>
+              {whatsappStatus.text}
+            </p>
+          )}
         </div>
 
         <div className="ctl">
