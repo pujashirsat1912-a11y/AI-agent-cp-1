@@ -43,7 +43,11 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
     return leads.filter((lead) =>
       (tab === 'all' || matchesPriceGroup(lead, tab)) &&
       (!selLoc || lead.loc === selLoc)
-    )
+    ).sort((a, b) => {
+      const aDate = new Date(a.dateTime ?? a.date_time ?? 0).getTime()
+      const bDate = new Date(b.dateTime ?? b.date_time ?? 0).getTime()
+      return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate)
+    })
   }, [leads, tab, selLoc])
 
   const columns = COLUMN_DEFS.filter(({ key, always }) =>
@@ -54,7 +58,7 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
     <section className="card" aria-labelledby="tblH">
       <div className="card-head">
         <div>
-          <h2 id="tblH">Lead list</h2>
+          <h2 id="tblH">Recent leads</h2>
           <p>Filtered by the price tab and location above</p>
         </div>
         <div>

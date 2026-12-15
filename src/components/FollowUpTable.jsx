@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../data.js'
 
 function formatValue(value) {
@@ -11,9 +12,73 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('en-IN')
 }
 
-export default function FollowUpTable({ leads }) {
+function statusTone(value) {
+  const status = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ')
+  if (/(qualified|converted|completed|visited|success|sent|won)/.test(status)) return 'success'
+  if (/(failed|cancelled|canceled|lost|rejected|not interested)/.test(status)) return 'danger'
+  if (/(new|pending|scheduled|follow|progress|this week)/.test(status)) return 'active'
+  return 'neutral'
+}
+
+function FollowUpRows({ leads }) {
   return (
-    <section className="card" aria-labelledby="followUpH">
+    <table>
+      <thead>
+        <tr>
+          <th>Lead</th>
+          <th>Phone</th>
+          <th>Location</th>
+          <th>Follow-up</th>
+          <th>Status</th>
+          <th>WhatsApp response</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {leads.length ? (
+          leads.map((lead, index) => (
+            <tr key={lead.i ?? lead.phone ?? index}>
+              <td>{formatValue(lead.name)}</td>
+              <td>{formatValue(lead.phone)}</td>
+              <td>{formatValue(lead.loc)}</td>
+              <td>{formatValue(lead.siteVisit ?? lead.followUp ?? lead.follow_up ?? lead.feedback)}</td>
+              <td>
+                <span className={`follow-up-status ${statusTone(lead.status)}`}>
+                  {formatValue(lead.status)}
+                </span>
+              </td>
+              <td className="follow-up-response">{formatValue(lead.whatsappResponse)}</td>
+              <td>{formatDate(lead.dateTime ?? lead.date_time)}</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan={7}>
+              <div className="empty">No leads available for follow-up.</div>
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  )
+}
+
+export default function FollowUpTable({ leads }) {
+  const [open, setOpen] = useState(false)
+  const closeRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    closeRef.current?.focus()
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open])
+
+  return (
+    <section className="card follow-up-card" aria-labelledby="followUpH">
       <div className="card-head">
         <div>
           <h2 id="followUpH">Follow-up</h2>
@@ -21,43 +86,41 @@ export default function FollowUpTable({ leads }) {
         </div>
         <span className="follow-up-count">{fmt(leads.length)} leads</span>
       </div>
-
-      <div className="tbl follow-up-table">
-        <table>
-          <thead>
-            <tr>
-              <th>Lead</th>
-              <th>Phone</th>
-              <th>Location</th>
-              <th>Follow-up</th>
-              <th>Status</th>
-              <th>WhatsApp response</th>
-              <th>Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leads.length ? (
-              leads.map((lead, index) => (
-                <tr key={lead.i ?? lead.phone ?? index}>
-                  <td>{formatValue(lead.name)}</td>
-                  <td>{formatValue(lead.phone)}</td>
-                  <td>{formatValue(lead.loc)}</td>
-                  <td>{formatValue(lead.siteVisit ?? lead.followUp ?? lead.follow_up ?? lead.feedback)}</td>
-                  <td><span className="follow-up-status">{formatValue(lead.status)}</span></td>
-                  <td className="follow-up-response">{formatValue(lead.whatsappResponse)}</td>
-                  <td>{formatDate(lead.dateTime ?? lead.date_time)}</td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={7}>
-                  <div className="empty">No leads available for follow-up.</div>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="follow-up-summary">
+        <button
+          type="button"
+          className="btn primary"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          View follow-up list
+        </button>
       </div>
+
+      {open && (
+        <div className="veil" onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
+          <section className="dlg follow-up-dialog" role="dialog" aria-modal="true" aria-labelledby="followUpDialogTitle">
+            <div className="follow-up-dialog-head">
+              <div>
+                <h2 id="followUpDialogTitle">Lead follow-ups</h2>
+                <p>{fmt(leads.length)} leads · Follow-up activity and WhatsApp responses</p>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                ref={closeRef}
+                onClick={() => setOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="tbl follow-up-table">
+              <FollowUpRows leads={leads} />
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   )
 }

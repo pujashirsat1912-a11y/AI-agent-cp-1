@@ -9,6 +9,10 @@ const IDENTIFIER_KEYS = [
   ['phone_number', 'phone'],
   ['lead_phone', 'phone'],
   ['contact', 'phone'],
+  ['number', 'phone'],
+  ['recipient', 'phone'],
+  ['to', 'phone'],
+  ['wa_id', 'phone'],
   ['email', 'email'],
   ['Email', 'email'],
 ]
@@ -39,7 +43,7 @@ function responseRows(payload, depth = 0) {
   }
   if (typeof payload !== 'object') return []
 
-  for (const key of ['leads', 'results', 'responses', 'data', 'items']) {
+  for (const key of ['leads', 'results', 'responses', 'messages', 'statuses', 'data', 'items']) {
     const value = payload[key]
     if (Array.isArray(value)) {
       return responseRows(value, depth + 1)
@@ -88,6 +92,77 @@ export function getWhatsappResponse(lead, responses) {
     if (responses[identifier] !== undefined) return responses[identifier]
   }
   return ''
+}
+
+function firstValue(record, keys) {
+  for (const key of keys) {
+    if (record[key] !== undefined && record[key] !== null && record[key] !== '') {
+      return record[key]
+    }
+  }
+  return undefined
+}
+
+function booleanValue(value) {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number' && (value === 0 || value === 1)) return value === 1
+  if (typeof value !== 'string') return null
+  const normalized = value.trim().toLowerCase().replace(/[_-]+/g, ' ')
+  if (['true', '1', 'yes', 'read', 'seen', 'viewed'].includes(normalized)) return true
+  if (['false', '0', 'no', 'unread', 'not read', 'not seen'].includes(normalized)) return false
+  return null
+}
+
+function sendStatus(record) {
+  const value = firstValue(record, [
+    'deliveryStatus', 'delivery_status', 'messageStatus', 'message_status',
+    'sendStatus', 'send_status', 'status', 'sent', 'isSent', 'is_sent',
+    'success', 'result', 'whatsappResponse', 'whatsapp_response', 'response', 'message',
+  ])
+  if (value === undefined) return 'Not returned'
+  const boolean = booleanValue(value)
+  if (boolean !== null) return boolean ? 'Sent' : 'Not sent'
+  const normalized = String(value).toLowerCase().replace(/[_-]+/g, ' ')
+  if (/(not sent|failed|failure|error|reject|undeliver|blocked)/.test(normalized)) return 'Not sent'
+  if (/(sent|deliver|read|seen|success|accepted|queued)/.test(normalized)) return 'Sent'
+  return 'Not returned'
+}
+
+function readStatus(record) {
+  const value = firstValue(record, [
+    'readStatus', 'read_status', 'readReceipt', 'read_receipt',
+    'isRead', 'is_read', 'read', 'isSeen', 'is_seen', 'seen',
+  ])
+  const statusValue = value ?? (
+    /^(read|seen|viewed|unread|not read|not seen)$/i.test(String(record.status ?? ''))
+      ? record.status
+      : undefined
+  )
+  if (statusValue === undefined) return 'Unavailable'
+  const boolean = booleanValue(statusValue)
+  if (boolean !== null) return boolean ? 'Read' : 'Unread'
+  return 'Unavailable'
+}
+
+export function mapWhatsappDeliveryStatuses(payload) {
+  const statuses = {}
+  for (const row of responseRows(payload)) {
+    const identifiers = getIdentifiers(row)
+    if (!identifiers.length) continue
+    const status = {
+      send: sendStatus(row),
+      read: readStatus(row),
+    }
+    for (const identifier of identifiers) statuses[identifier] = status
+  }
+  return statuses
+}
+
+export function getWhatsappDeliveryStatus(lead, statuses) {
+  for (const identifier of getIdentifiers(lead)) {
+    if (statuses[identifier] !== undefined) return statuses[identifier]
+  }
+  return { send: 'Not returned', read: 'Unavailable' }
 }
 
 export function getWhatsappResponseMessage(payload) {
