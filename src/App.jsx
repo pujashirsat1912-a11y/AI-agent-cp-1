@@ -17,8 +17,6 @@ import {
   mapWhatsappResponses,
 } from './whatsappResult.js'
 
-const SEND_WHATSAPP_URL = 'https://instcpai.app.n8n.cloud/webhook-test/send-whatapp-leads'
-
 const EMPTY_RESULT = {
   summary: { totalLeads: 0, locations: 0 },
   priceCounts: { all: 0 },
@@ -57,10 +55,15 @@ export default function App() {
     return normalizeN8nResult({ leads, priceGroups: result.priceGroups })
   }, [dateRange, result])
 
-  const leadsWithWhatsappResponses = dashboardResult.leads.map((lead) => ({
-    ...lead,
-    whatsappResponse: getWhatsappResponse(lead, whatsappResponses),
-  }))
+  const leadsWithWhatsappResponses = dashboardResult.leads.map((lead) => {
+    const deliveryStatus = getWhatsappDeliveryStatus(lead, whatsappDeliveryStatuses)
+    return {
+      ...lead,
+      whatsappResponse: getWhatsappResponse(lead, whatsappResponses),
+      whatsappSendStatus: whatsappStatus ? deliveryStatus.send : '',
+      whatsappReadStatus: whatsappStatus ? deliveryStatus.read : '',
+    }
+  })
   const whatsappDeliveryRows = result.leads.map((lead, index) => ({
     id: lead.i ?? lead.phone ?? index,
     name: lead.name,
@@ -87,10 +90,10 @@ export default function App() {
     setWhatsappResponses({})
     setWhatsappDeliveryStatuses({})
     try {
-      const response = await fetch(SEND_WHATSAPP_URL, {
+      const response = await fetch(N8N_LEAD_WEBHOOK_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ leads: result.leads }),
+        body: JSON.stringify({ action: 'send_whatsapp_all' }),
       })
       if (!response.ok) {
         throw new Error(`n8n returned HTTP ${response.status} ${response.statusText}.`)

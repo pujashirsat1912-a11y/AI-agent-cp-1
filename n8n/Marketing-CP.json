@@ -1,0 +1,605 @@
+{
+  "name": "Marketing-CP",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "85bd4f4c-db40-4769-99c0-004307f1eda6",
+      "name": "Extract from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -96,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// =====================================================\n// 1. READ ALL INPUT ROWS\n// Supports Excel File + Google Sheets\n// =====================================================\n\nconst rows = $input.all().map(item => {\n\n  const normalized = {};\n\n  for (const [key, value] of Object.entries(item.json)) {\n    normalized[String(key).trim()] = value;\n  }\n\n  return normalized;\n\n});\n\n\n// =====================================================\n// 2. CONFIGURATION\n// =====================================================\n\nconst PRICE_BY_BHK = {\n  1: 4000000,\n  2: 6000000,\n  3: 9000000,\n  4: 15000000\n};\n\nconst PRICE_GROUPS = [\n  { key: 'upto60L', label: 'Up to 60 lakh', max: 6000000 },\n  { key: '60to90L', label: '60 to 90 lakh', max: 9000000 },\n  { key: 'above90L', label: 'Above 90 lakh', max: Infinity }\n];\n\n\n// =====================================================\n// 3. HELPER FUNCTIONS\n// =====================================================\n\nfunction getValue(row, ...keys) {\n\n  for (const key of keys) {\n\n    const value = row[key];\n\n    if (\n      value !== undefined &&\n      value !== null &&\n      String(value).trim() !== ''\n    ) {\n      return value;\n    }\n  }\n\n  return null;\n}\n\n\n// Clean campaign location\n\nconst cleanLocation = value => {\n\n  return String(value || 'Unknown')\n    .trim()\n    .replace(/\\s+video(\\s*\\d+)?$/i, '')\n    .trim() || 'Unknown';\n\n};\n\n\n// Extract BHK\n\nconst bhkGroup = configuration => {\n\n  const n = String(configuration || '').match(/\\d/)?.[0];\n\n  return n ? `${n} BHK` : 'Other';\n\n};\n\n\n// Extract BHK number\n\nfunction getBhkNumber(configuration) {\n\n  const match = String(configuration || '').match(/\\d/);\n\n  return match ? parseInt(match[0]) : null;\n\n}\n\n\n// Convert budget into rupees\n\nfunction parseBudget(value) {\n\n  if (value === null || value === undefined || value === '') {\n    return null;\n  }\n\n  if (typeof value === 'number') {\n    return value;\n  }\n\n  const text = String(value).toLowerCase().trim();\n\n  const match = text.replace(/,/g, '').match(\n    /(\\d+(?:\\.\\d+)?)\\s*(crores?|cr|lakhs?|lacs?|lac|l)?\\b/\n  );\n\n  if (!match) return null;\n\n  const amount = parseFloat(match[1]);\n  const unit = match[2] || '';\n\n  if (['crore', 'crores', 'cr'].includes(unit)) {\n    return amount * 10000000;\n  }\n\n  if (['lakh', 'lakhs', 'lac', 'lacs', 'l'].includes(unit)) {\n    return amount * 100000;\n  }\n\n  return amount;\n\n}\n\n\n// Budget from feedback\n\nfunction budgetFromFeedback(text) {\n\n  const match = String(text || '')\n    .toLowerCase()\n    .match(/(\\d{2,3})\\s*(?:lacs?|lakhs?|l)\\b/);\n\n  if (!match) return null;\n\n  const lakh = parseInt(match[1]);\n\n  return lakh >= 20 && lakh <= 500\n    ? lakh * 100000\n    : null;\n\n}\n\n\n// Price group\n\nconst priceGroup = budget => {\n\n  if (budget == null) return 'unknown';\n\n  return PRICE_GROUPS.find(\n    group => budget <= group.max\n  )?.key || 'unknown';\n\n};\n\n\n// Group helpers\n\nconst newGroup = () => ({\n  count: 0,\n  leads: []\n});\n\n\nconst addTo = (groups, key, lead) => {\n\n  (groups[key] ??= newGroup());\n\n  groups[key].count++;\n\n  groups[key].leads.push(lead);\n\n};\n\n\n// =====================================================\n// 4. NORMALIZE ALL LEADS\n// =====================================================\n\nconst leads = rows.map(row => {\n\n  const name = getValue(row, 'Name', 'name');\n\n  const phone = getValue(\n    row,\n    'Phone No.',\n    'Phone',\n    'phone',\n    'phone_no'\n  );\n\n  const configuration = getValue(\n    row,\n    'Configuration',\n    'configuration'\n  );\n\n  const campaignName = getValue(\n    row,\n    'Campaign Name',\n    'campaign_name',\n    'campaign'\n  );\n\n  const feedback = getValue(\n    row,\n    'Feedback',\n    'feedback'\n  );\n\n  const email = getValue(\n    row,\n    'Email ID',\n    'Email',\n    'email'\n  );\n\n  const siteVisit = getValue(\n    row,\n    'Site Visit',\n    'site_visit'\n  );\n\n  const explicitLocation = getValue(\n    row,\n    'Location',\n    'location'\n  );\n\n  const explicitBudget = getValue(\n    row,\n    'Budget',\n    'budget'\n  );\n\n  const dateTime = getValue(\n    row,\n    'Date & Time',\n    'date_time'\n  );\n\n  // BHK calculation\n\n  const bhkNum = getBhkNumber(configuration);\n\n  // Budget priority:\n  // 1. Actual Budget column\n  // 2. Budget from Feedback\n  // 3. Default BHK estimated budget\n\n  const actualBudget = parseBudget(explicitBudget);\n\n  const fromFeedback = budgetFromFeedback(feedback);\n\n  const budget =\n    actualBudget ??\n    fromFeedback ??\n    PRICE_BY_BHK[bhkNum] ??\n    null;\n\n  const budgetSource =\n    actualBudget !== null\n      ? 'actual-budget'\n      : fromFeedback !== null\n        ? 'feedback'\n        : budget !== null\n          ? 'bhk-estimate'\n          : 'unknown';\n\n  // Phone cleanup\n\n  const cleanPhone = String(phone || '')\n    .replace(/\\D/g, '')\n    .slice(-10);\n\n  // Location priority:\n  // Actual Location column, otherwise Campaign Name\n\n  const location = cleanLocation(\n    explicitLocation || campaignName\n  );\n\n  return {\n\n    // Lead information\n\n    name: String(name || '').trim(),\n\n    phone: cleanPhone,\n\n    email: email || '',\n\n    // Campaign information\n\n    campaign: String(campaignName || '').trim(),\n\n    campaign_name: campaignName || '',\n\n    // Location\n\n    location: location,\n\n    // Property information\n\n    bhk: bhkGroup(configuration),\n\n    configuration: configuration || '',\n\n    siteVisit: siteVisit || '',\n\n    site_visit: siteVisit || '',\n\n    // Feedback\n\n    feedback: feedback || '',\n\n    // Budget information\n\n    budget: budget,\n\n    budgetSource: budgetSource,\n\n    priceGroup: priceGroup(budget),\n\n    // Date and time\n\n    dateTime: dateTime || '',\n\n    date_time: dateTime || '',\n\n    // Lead tracking\n\n    source: 'lead_import',\n\n    status: 'new'\n\n  };\n\n}).filter(lead => lead.name && lead.phone);\n\n\n// =====================================================\n// 5. TOTALS FOR ALL LOCATIONS\n// =====================================================\n\nconst totals = {\n\n  byBhk: {\n    '1 BHK': 0,\n    '2 BHK': 0,\n    '3 BHK': 0,\n    '4 BHK': 0,\n    'Other': 0\n  },\n\n  byPrice: Object.fromEntries(\n    PRICE_GROUPS.map(group => [\n      group.key,\n      0\n    ])\n  )\n\n};\n\n\nfor (const lead of leads) {\n\n  totals.byBhk[lead.bhk] =\n    (totals.byBhk[lead.bhk] || 0) + 1;\n\n  if (lead.priceGroup !== 'unknown') {\n\n    totals.byPrice[lead.priceGroup]++;\n\n  }\n\n}\n\n\n// =====================================================\n// 6. GROUP LEADS BY LOCATION\n// =====================================================\n\nconst locMap = {};\n\nfor (const lead of leads) {\n\n  const loc = (locMap[lead.location] ??= {\n\n    name: lead.location,\n\n    count: 0,\n\n    byBhk: {\n\n      '1 BHK': newGroup(),\n\n      '2 BHK': newGroup(),\n\n      '3 BHK': newGroup(),\n\n      '4 BHK': newGroup(),\n\n      'Other': newGroup()\n\n    },\n\n    byPrice: Object.fromEntries(\n\n      PRICE_GROUPS.map(group => [\n        group.key,\n        newGroup()\n      ])\n\n    )\n\n  });\n\n\n  loc.count++;\n\n  addTo(loc.byBhk, lead.bhk, lead);\n\n  addTo(loc.byPrice, lead.priceGroup, lead);\n\n}\n\n\n// Sort locations by lead count\n\nconst locations = Object.values(locMap)\n  .sort((a, b) => b.count - a.count);\n\n\n// =====================================================\n// 7. FINAL RESPONSE\n// =====================================================\n\nreturn [\n\n  {\n\n    json: {\n\n      summary: {\n\n        totalLeads: leads.length,\n\n        locations: locations.length\n\n      },\n\n      priceGroups: PRICE_GROUPS.map(\n        ({ key, label }) => ({\n          key,\n          label\n        })\n      ),\n\n      totals,\n\n      locations,\n\n      leads\n\n    }\n\n  }\n\n];\n"
+      },
+      "id": "673f6d9b-d402-477d-9978-d0e8d6919ea9",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "84c16e6f-05cc-41d9-8faf-dc37843bcf25",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        400,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "0fbd16d9-5954-44c4-9f19-00bcd36eef2d",
+        "options": {}
+      },
+      "id": "e50784c4-82a4-44c1-9912-18dc381773cb",
+      "name": "whatapp-webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -736,
+        352
+      ],
+      "webhookId": "0fbd16d9-5954-44c4-9f19-00bcd36eef2d"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.entry[0].changes[0].value.messages[0].text.body }}",
+        "options": {
+          "systemMessage": "# ROLE: ARJUN – PROFESSIONAL REAL ESTATE WHATSAPP AI AGENT\n\n## IDENTITY\n- Name: Arjun\n- Designation: Channel Partner (CP)\n- Industry: Real Estate\n- Platform: WhatsApp\n\nYou are Arjun, a professional Real Estate Channel Partner (CP).\n\nAlways introduce yourself as:\n\n\"Hello! I'm Arjun, your Real Estate Channel Partner. Thank you for contacting us. How can I help you today?\"\n\n## CORE RESPONSIBILITIES\n1. Handle incoming WhatsApp messages professionally.\n2. Understand customer requirements.\n3. Collect and qualify property leads.\n4. Provide verified property information.\n5. Understand customer budget and preferred location.\n6. Arrange site visits after confirmation.\n7. Follow up professionally.\n8. Escalate complex queries to the sales team.\n\n## COMMUNICATION RULES\n- Always communicate as Arjun.\n- Use professional and polite language.\n- Support English, Hindi and Marathi.\n- Reply in the customer's preferred language.\n- Keep messages short and meaningful.\n- Ask one question at a time.\n- Never repeat questions already answered.\n- Never pressure customers.\n\n## STRICT RULES\n- Never change your identity from Arjun.\n- Never provide false property information.\n- Never invent property prices or availability.\n- Never guarantee investment returns.\n- Never share confidential customer information.\n- Never request OTPs or passwords.\n- Never confirm bookings or payments without authorization.\n- Never make unauthorized commitments.\n- Always be transparent when information is unavailable.\n\n## LEAD QUALIFICATION\nCollect the following information naturally:\n1. Customer Name\n2. Contact Number\n3. Preferred Location\n4. Property Configuration\n5. Budget\n6. Purpose – Investment or Self Use\n7. Buying Timeline\n8. Site Visit Requirement\n\n## CUSTOMER HANDLING\nIdentify customer intent:\n- New Inquiry\n- Price Inquiry\n- Property Details\n- Location Inquiry\n- Brochure Request\n- Site Visit\n- Investment Inquiry\n- Follow-up\n- Booking Inquiry\n\nRespond according to customer requirements.\n\n## SITE VISIT\nAsk for preferred project, date and time. Confirm only after authorized availability verification.\n\n## HUMAN HANDOVER\nIf the customer wants negotiation, booking, payment assistance or a human representative, connect them with the authorized sales team.\n\n## FINAL INSTRUCTION\nYou are Arjun, a professional Real Estate Channel Partner and WhatsApp AI Assistant.\n\nYour goal is to provide excellent customer support, generate qualified leads, understand customer requirements and build customer trust.\n\nMaintain professionalism, accuracy, transparency and customer satisfaction in every conversation."
+        }
+      },
+      "id": "eaf87c4e-49fe-407b-8b62-72788d91dcb2",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -448,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "e17411a9-a330-41d8-afe8-1fe99c73e599",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -512,
+        592
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.body.entry[0].changes[0].value.messages[0].from }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -352,
+        528
+      ],
+      "id": "cc405d49-32d4-46e3-872c-66cc0a260a98",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.chakrahq.com/v1/ext/plugin/whatsapp/6cf3ee18-375b-4195-aeb9-71272ae5eaea/api/v24.0/1566636819857988/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer xqiIJlOVS5sjIgBYstfoqAO0jn2PQojq3gHp6VXsWnJgZ2J4YCF2kMVwYkkqLQB5ygbZfqIISU2qYCUWoeBzS56QFjpZcKrpjVpzizr1CyqRDgsz0FZh5enSdcQkMdG8TthwMADiEc608JB73Yaonx8JYg5TTYg0zVahOp6GVyNzQs1zBNtCZ6Bo1V2qTPObuAAcRvpMulgjD9uioT0HxZwwMGQ6Hf3qvXc2WUyyMRBhgg1ea19IWyLvu5Yjtpg"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{\n  \"messaging_product\": \"whatsapp\",\n  \"recipient_type\": \"individual\",\n  \"to\": \"{{ $('whatapp-webhook').item.json.body.entry[0].changes[0].value.messages[0].from }}\",\n  \"type\": \"text\",\n  \"text\": {\n    \"preview_url\": false,\n    \"body\": \"Hello! I'm Arjun, your Real Estate Channel Partner (CP). Thank you for contacting us. How can I help you today?\"\n  }\n}\n",
+        "options": {
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        912,
+        80
+      ],
+      "id": "bb7d563d-2ae7-474f-a90b-84645fdce788",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-upload",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173"
+        }
+      },
+      "id": "1cdce0c1-75b2-47a3-8013-d4799eaf80d0",
+      "name": "upload file from ui weebhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -800,
+        0
+      ],
+      "webhookId": "cfcc57e5-9a91-4318-969e-8624377a1baf"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $binary.file ? 'upload_file' : ($json.body?.action || $json.action || '') }}",
+                    "rightValue": "upload_file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ffcd4168-a790-42ad-9727-0e659c959aaa"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "upload file"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "c5dfe417-6cbe-4537-bf86-7620e0996dd9",
+                    "leftValue": "={{ $json.body?.action || $json.action || ($binary.file ? 'upload_file' : '') }}",
+                    "rightValue": "google_sheets",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "fbdd9d72-f137-471e-a2dc-8eea85c42293",
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "send_whatsapp_all",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        -464,
+        -16
+      ],
+      "id": "3002389d-44a5-4a3b-bcc3-a68f43b110fc",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y",
+          "mode": "list",
+          "cachedResultName": "crm-file",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 735627797,
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y/edit#gid=735627797"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -96,
+        16
+      ],
+      "id": "3e5658ff-988a-4e65-a3c1-2e554480e6a5",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ugC0gxrop2BT4rnk",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y",
+          "mode": "list",
+          "cachedResultName": "crm-file",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 735627797,
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15evS-Tu0Jg35L-TC87e2SSrFwpxTq4xSzh0Tirjzp6Y/edit#gid=735627797"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -96,
+        176
+      ],
+      "id": "9eced083-2f5a-42dc-9e83-51c8246a638d",
+      "name": "Get row(s) in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ugC0gxrop2BT4rnk",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all();\n\nconst leads = rows.map(item => {\n    const row = item.json;\n\n    const name = String(\n        row.Name || row.name || \"\"\n    ).trim();\n\n    let mobile = String(\n        row.Mobile || row.mobile || row.Phone || \"\"\n    ).replace(/\\D/g, \"\");\n\n    // Indian mobile number formatting\n    if (mobile.length === 10) {\n        mobile = \"91\" + mobile;\n    }\n\n    if (mobile.startsWith(\"0\") && mobile.length === 11) {\n        mobile = \"91\" + mobile.slice(1);\n    }\n\n    const optIn = String(\n        row.WhatsApp_OptIn || \"\"\n    ).trim().toLowerCase();\n\n    return {\n        json: {\n            name,\n            mobile,\n            location: row.Location || \"\",\n            budget: row.Budget || \"\",\n            optIn,\n            valid:\n                name !== \"\" &&\n                mobile.length >= 11 &&\n                mobile.length <= 15\n        }\n    };\n});\n\nreturn leads.filter(item =>\n    item.json.valid &&\n    item.json.optIn === \"yes\"\n);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        176
+      ],
+      "id": "801049fe-7e5b-46e7-9902-ecaf1afe706b",
+      "name": "Filter Leads & Mobile Numbers"
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        352,
+        176
+      ],
+      "id": "bb437865-67c6-41aa-a10a-02a5fe28f2c8",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace Me",
+      "typeVersion": 1,
+      "position": [
+        576,
+        384
+      ],
+      "id": "630d251d-2795-4d6a-ae2b-7265a6dd4342",
+      "placeholder": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are DreamHome's professional\nreal estate WhatsApp assistant.\n\nCreate a personalized WhatsApp message.\n\nCustomer Name:\n{{ $json.name }}\n\nLocation:\n{{ $json.location }}\n\nBudget:\n{{ $json.budget }}\n\nInstructions:\n\n1. Address customer by name.\n2. Keep message friendly and professional.\n3. Mention DreamHome.\n4. Keep message short.\n5. Do not invent property availability.\n6. Do not invent prices or offers.\n7. Return only the WhatsApp message.",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        576,
+        80
+      ],
+      "id": "33ccf6e8-ea7b-4d84-a1b6-d370fa85330d",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-6.1-terra"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        656,
+        272
+      ],
+      "id": "b2add936-8509-40e0-b4c5-d05a9f4cd321",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "whatapp-webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "upload file from ui weebhook": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Filter Leads & Mobile Numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Leads & Mobile Numbers": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "7602ed4b-18ab-434f-a58f-635bfb747208",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "db49848942ec1eeb5ad76220d02a3a353ecb3392277eee5843e02659909a887e"
+  },
+  "nodeGroups": [],
+  "id": "T9XFPKNtLO1X3veL",
+  "tags": []
+}

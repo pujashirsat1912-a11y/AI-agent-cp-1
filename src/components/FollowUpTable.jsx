@@ -14,10 +14,19 @@ function formatDate(value) {
 
 function statusTone(value) {
   const status = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ')
-  if (/(qualified|converted|completed|visited|success|sent|won)/.test(status)) return 'success'
-  if (/(failed|cancelled|canceled|lost|rejected|not interested)/.test(status)) return 'danger'
-  if (/(new|pending|scheduled|follow|progress|this week)/.test(status)) return 'active'
+  if (/(inactive|non active|not sent|failed|cancelled|canceled|lost|rejected|not interested|disqualified)/.test(status)) return 'danger'
+  if (/(unread|pending|scheduled|follow|progress|this week)/.test(status)) return 'active'
+  if (/(active|qualified|converted|completed|visited|success|sent|read|won)/.test(status)) return 'success'
   return 'neutral'
+}
+
+function leadActivity(value) {
+  if (typeof value === 'boolean') return value ? 'Active' : 'Inactive'
+  const status = String(value ?? '').trim().toLowerCase().replace(/[_-]+/g, ' ')
+  if (!status) return 'Unknown'
+  return /(inactive|non active|not active|closed|lost|cancelled|canceled|rejected|not interested|disqualified|unqualified|archived|expired)/.test(status)
+    ? 'Inactive'
+    : 'Active'
 }
 
 function FollowUpRows({ leads }) {
@@ -25,12 +34,13 @@ function FollowUpRows({ leads }) {
     <table>
       <thead>
         <tr>
-          <th>Lead</th>
-          <th>Phone</th>
+          <th>Name</th>
+          <th>Number</th>
           <th>Location</th>
           <th>Follow-up</th>
-          <th>Status</th>
+          <th>Lead status</th>
           <th>WhatsApp response</th>
+          <th>WhatsApp status</th>
           <th>Updated</th>
         </tr>
       </thead>
@@ -43,17 +53,31 @@ function FollowUpRows({ leads }) {
               <td>{formatValue(lead.loc)}</td>
               <td>{formatValue(lead.siteVisit ?? lead.followUp ?? lead.follow_up ?? lead.feedback)}</td>
               <td>
-                <span className={`follow-up-status ${statusTone(lead.status)}`}>
-                  {formatValue(lead.status)}
+                <span className={`follow-up-status ${statusTone(leadActivity(lead.status ?? lead.leadStatus ?? lead.lead_status))}`}>
+                  {leadActivity(lead.status ?? lead.leadStatus ?? lead.lead_status)}
                 </span>
               </td>
               <td className="follow-up-response">{formatValue(lead.whatsappResponse)}</td>
+              <td>
+                {lead.whatsappSendStatus || lead.whatsappReadStatus
+                  ? (
+                    <div className="follow-up-whatsapp-status">
+                      <span className={`follow-up-status ${statusTone(lead.whatsappSendStatus)}`}>
+                        {formatValue(lead.whatsappSendStatus)}
+                      </span>
+                      <span className={`follow-up-status ${statusTone(lead.whatsappReadStatus)}`}>
+                        {formatValue(lead.whatsappReadStatus)}
+                      </span>
+                    </div>
+                  )
+                  : '—'}
+              </td>
               <td>{formatDate(lead.dateTime ?? lead.date_time)}</td>
             </tr>
           ))
         ) : (
           <tr>
-            <td colSpan={7}>
+            <td colSpan={8}>
               <div className="empty">No leads available for follow-up.</div>
             </td>
           </tr>
