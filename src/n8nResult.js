@@ -59,17 +59,16 @@ function normalizeLead(row, index) {
     throw new Error(`n8n returned an invalid lead at row ${index + 1}.`)
   }
   const loc = firstValue(row, ['loc', 'location', 'locality', 'area', 'campaignName', 'Campaign Name'])
-  if (typeof loc !== 'string' || !loc.trim()) {
-    throw new Error(`n8n lead row ${index + 1} is missing a location or campaign name.`)
-  }
-
   const budget = asNumber(firstValue(row, ['budget', 'Budget', 'budgetLakh', 'priceLakh', 'price']))
   return {
     ...row,
     i: row.i ?? index,
     name: String(firstValue(row, ['name', 'Name', 'leadName']) ?? ''),
     phone: String(firstValue(row, ['phone', 'Phone', 'Phone No.', 'mobile', 'contact']) ?? ''),
-    loc: loc.trim(),
+    loc: typeof loc === 'string' && loc.trim() ? loc.trim() : null,
+    campaign: firstValue(row, ['campaign', 'campaignName', 'campaign_name', 'Campaign Name']) ?? null,
+    siteVisit: firstValue(row, ['siteVisit', 'site_visit']) ?? null,
+    dateTime: firstValue(row, ['dateTime', 'date_time']) ?? null,
     budget: budget !== null && budget >= 100000 ? budget / 100000 : budget,
     priceGroup: firstValue(row, ['priceGroup', 'price_group']) ?? null,
   }
@@ -98,6 +97,7 @@ function countLeads(leads, priceGroups = DEFAULT_PRICE_GROUPS) {
 function groupLeads(leads) {
   const groups = new Map()
   for (const lead of leads) {
+    if (typeof lead.loc !== 'string' || !lead.loc.trim()) continue
     const group = groups.get(lead.loc) ?? { loc: lead.loc, n: 0, budgetTotal: 0, budgetCount: 0 }
     group.n++
     if (Number.isFinite(lead.budget)) {
@@ -143,15 +143,17 @@ function nestedLeadRows(locations) {
 
 export function normalizeN8nResult(response) {
   const payload = unwrapResponse(response)
+  const groupedRows = isObject(payload) ? nestedLeadRows(payload.locations) : []
   const leadRows = Array.isArray(payload)
     ? payload
     : isObject(payload)
-      ? payload.leads ?? payload.records ?? payload.rows ?? nestedLeadRows(payload.locations)
+      ? payload.leads ?? payload.records ?? payload.rows ?? (groupedRows.length ? groupedRows : null)
       : null
   const rows = Array.isArray(leadRows)
     ? leadRows
     : isObject(payload) && firstValue(payload, [
-      'loc', 'location', 'locality', 'area', 'campaignName', 'Campaign Name',
+      'loc', 'location', 'locality', 'area', 'campaignName', 'campaign_name', 'Campaign Name',
+      'name', 'Name', 'phone', 'Phone', 'email', 'configuration',
     ]) !== undefined
       ? [payload]
       : null

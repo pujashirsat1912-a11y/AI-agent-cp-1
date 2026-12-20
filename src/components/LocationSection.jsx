@@ -30,21 +30,23 @@ export default function LocationSection({
       }
     }
 
-    const map = {}
-    for (const l of leads) {
-      if (!matchesPriceGroup(l, tab)) continue
-      const m = (map[l.loc] ||= { n: 0, sum: 0 })
-      m.n++
-      if (Number.isFinite(l.budget)) m.sum += l.budget
+    const groups = new Map()
+    for (const lead of leads) {
+      if (!lead.loc || !matchesPriceGroup(lead, tab)) continue
+      const current = groups.get(lead.loc) ?? { loc: lead.loc, n: 0, budgetTotal: 0, budgetCount: 0 }
+      current.n++
+      if (Number.isFinite(lead.budget)) {
+        current.budgetTotal += lead.budget
+        current.budgetCount++
+      }
+      groups.set(lead.loc, current)
     }
-    const rows = Object.keys(map)
-      .map((loc) => ({
-        loc,
-        n: map[loc].n,
-        avg: map[loc].n ? map[loc].sum / map[loc].n : null,
-      }))
-      .sort((a, b) => b.n - a.n)
-    return { list: rows, total: rows.reduce((s, x) => s + x.n, 0) }
+    const rows = Array.from(groups.values(), (group) => ({
+      loc: group.loc,
+      n: group.n,
+      avg: group.budgetCount ? group.budgetTotal / group.budgetCount : null,
+    })).sort((a, b) => b.n - a.n)
+    return { list: rows, total: rows.reduce((sum, item) => sum + item.n, 0) }
   }, [leads, locations, tab])
 
   const max = list.length ? list[0].n : 1
@@ -54,15 +56,11 @@ export default function LocationSection({
     <section className="card" aria-labelledby="locH">
       <div className="card-head">
         <div>
-          <h2 id="locH">Leads by location</h2>
-          <p>
-            {tab === 'all'
-              ? 'Lead count per area, all price ranges'
-              : `Lead count per area with budget ${tabLabel}`}
-          </p>
+          <h2 id="locH">Location-wise summary</h2>
+          <p>{tab === 'all' ? 'Lead volume and average budget by location' : `Leads by location · ${tabLabel}`}</p>
         </div>
         {hasPriceData && (
-          <div className="tabs" role="tablist" aria-label="Price range">
+          <div className="tabs" role="tablist" aria-label="Budget range">
             {tabs.map((item, index) => (
               <button
                 key={item.key}
@@ -78,37 +76,49 @@ export default function LocationSection({
           </div>
         )}
       </div>
-
-      <div className="card-body">
-        <div className="sum">
-          <span>Total leads <b>{fmt(total)}</b></span>
-          <span>Locations <b>{list.length}</b></span>
-          {list[0] && (
-            <span>Highest <b>{list[0].loc} ({fmt(list[0].n)})</b></span>
-          )}
+      <div className="location-summary">
+        <div className="location-summary-meta">
+          <span><b>{fmt(total)}</b> leads across <b>{fmt(list.length)}</b> locations</span>
+          {list[0] && <span>Top location: <b>{list[0].loc}</b></span>}
         </div>
-
         {list.length ? (
-          <div className="locs">
-            {list.map((x) => (
-              <button
-                key={x.loc}
-                type="button"
-                className="tile"
-                aria-pressed={selLoc === x.loc}
-                onClick={() => setSelLoc(selLoc === x.loc ? null : x.loc)}
-              >
-                <span className="nm">{x.loc}</span>
-                <span className="ct">{fmt(x.n)}</span>
-                <span className="bar">
-                  <i style={{ width: `${Math.max(3, Math.round((x.n / max) * 100))}%` }} />
-                </span>
-                <span className="meta">
-                  <span>{total ? ((x.n / total) * 100).toFixed(1) : 0}% of leads</span>
-                  {Number.isFinite(x.avg) && <span>Avg {formatPrice(x.avg)}</span>}
-                </span>
-              </button>
-            ))}
+          <div className="location-table-wrap">
+            <table className="location-table">
+              <thead>
+                <tr>
+                  <th>Location</th>
+                  <th>Lead volume</th>
+                  <th>Share</th>
+                  <th>Average budget</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((location) => (
+                  <tr key={location.loc} className={selLoc === location.loc ? 'selected-location' : ''}>
+                    <td>
+                      <button
+                        type="button"
+                        className="location-select"
+                        aria-pressed={selLoc === location.loc}
+                        onClick={() => setSelLoc(selLoc === location.loc ? null : location.loc)}
+                      >
+                        {location.loc}
+                      </button>
+                    </td>
+                    <td>
+                      <div className="location-volume">
+                        <b>{fmt(location.n)}</b>
+                        <span className="location-volume-track">
+                          <i style={{ width: `${Math.max(3, (location.n / max) * 100)}%` }} />
+                        </span>
+                      </div>
+                    </td>
+                    <td>{total ? `${((location.n / total) * 100).toFixed(1)}%` : '—'}</td>
+                    <td>{Number.isFinite(location.avg) ? formatPrice(location.avg) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="empty">No leads in this price range.</div>
