@@ -7,10 +7,12 @@ import LocationSection from './components/LocationSection.jsx'
 import FollowUpTable from './components/FollowUpTable.jsx'
 import LeadTable from './components/LeadTable.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
+import WhatsappReplies from './components/WhatsappReplies.jsx'
 import { normalizeN8nResult } from './n8nResult.js'
 import { N8N_DOWNSTREAM_ERROR_MESSAGE, N8N_LEAD_WEBHOOK_URL } from './n8n.js'
 import {
   getWhatsappDeliveryStatus,
+  getWhatsappDeliverySummary,
   getWhatsappResponse,
   getWhatsappResponseMessage,
   mapWhatsappDeliveryStatuses,
@@ -24,6 +26,13 @@ const EMPTY_RESULT = {
   totals: { byBhk: {}, byPrice: { all: 0 } },
   locations: [],
   leads: [],
+}
+
+function getLeadSerialNo(lead, index) {
+  const leadIndex = Number(lead.i)
+  return lead.i !== undefined && lead.i !== null && lead.i !== '' && Number.isInteger(leadIndex) && leadIndex >= 0
+    ? leadIndex + 1
+    : index + 1
 }
 
 export default function App() {
@@ -44,6 +53,7 @@ export default function App() {
   const [whatsappStatus, setWhatsappStatus] = useState(null)
   const [whatsappResponses, setWhatsappResponses] = useState({})
   const [whatsappDeliveryStatuses, setWhatsappDeliveryStatuses] = useState({})
+  const [whatsappDeliverySummary, setWhatsappDeliverySummary] = useState(null)
 
   const dashboardResult = useMemo(() => {
     if (dateRange === 'all') return result
@@ -55,8 +65,12 @@ export default function App() {
     return normalizeN8nResult({ leads, priceGroups: result.priceGroups })
   }, [dateRange, result])
 
-  const leadsWithWhatsappResponses = dashboardResult.leads.map((lead) => {
-    const deliveryStatus = getWhatsappDeliveryStatus(lead, whatsappDeliveryStatuses)
+  const leadsWithWhatsappResponses = dashboardResult.leads.map((lead, index) => {
+    const deliveryStatus = getWhatsappDeliveryStatus(
+      lead,
+      whatsappDeliveryStatuses,
+      getLeadSerialNo(lead, index),
+    )
     return {
       ...lead,
       whatsappResponse: getWhatsappResponse(lead, whatsappResponses),
@@ -68,7 +82,7 @@ export default function App() {
     id: lead.i ?? lead.phone ?? index,
     name: lead.name,
     phone: lead.phone,
-    ...getWhatsappDeliveryStatus(lead, whatsappDeliveryStatuses),
+    ...getWhatsappDeliveryStatus(lead, whatsappDeliveryStatuses, getLeadSerialNo(lead, index)),
   }))
 
   function handleUploaded(data) {
@@ -78,6 +92,7 @@ export default function App() {
     setWhatsappStatus(null)
     setWhatsappResponses({})
     setWhatsappDeliveryStatuses({})
+    setWhatsappDeliverySummary(null)
     setLastRefreshAt(new Date().toISOString())
     setLastImportSource('File upload')
   }
@@ -89,6 +104,7 @@ export default function App() {
     setWhatsappStatus(null)
     setWhatsappResponses({})
     setWhatsappDeliveryStatuses({})
+    setWhatsappDeliverySummary(null)
     try {
       const response = await fetch(N8N_LEAD_WEBHOOK_URL, {
         method: 'POST',
@@ -107,13 +123,17 @@ export default function App() {
           responseData = responseText
         }
       }
-      if (responseData?.success === false) {
-        throw new Error(getWhatsappResponseMessage(responseData) || 'WhatsApp send failed.')
+      const responseEnvelope = Array.isArray(responseData)
+        ? responseData[0]?.body ?? responseData[0]
+        : responseData?.body ?? responseData
+      if (responseEnvelope?.success === false) {
+        throw new Error(getWhatsappResponseMessage(responseEnvelope) || 'WhatsApp send failed.')
       }
       setWhatsappResponses(mapWhatsappResponses(responseData))
       setWhatsappDeliveryStatuses(mapWhatsappDeliveryStatuses(responseData))
+      setWhatsappDeliverySummary(getWhatsappDeliverySummary(responseData))
       setWhatsappStatus({
-        text: getWhatsappResponseMessage(responseData) || `WhatsApp sent to ${result.leads.length} leads.`,
+        text: getWhatsappResponseMessage(responseEnvelope) || `WhatsApp sent to ${result.leads.length} leads.`,
         error: false,
       })
     } catch (error) {
@@ -174,6 +194,7 @@ export default function App() {
       setWhatsappResponses({})
       setWhatsappStatus(null)
       setWhatsappDeliveryStatuses({})
+      setWhatsappDeliverySummary(null)
       setSheetsConnected(true)
       setLastRefreshAt(syncedAt)
       setLastImportSource('Google Sheets')
@@ -260,6 +281,7 @@ export default function App() {
           totals={dashboardResult.totals}
           priceGroups={dashboardResult.priceGroups}
           whatsappDeliveryRows={whatsappDeliveryRows}
+          whatsappDeliverySummary={whatsappDeliverySummary}
           showWhatsappResults={whatsappStatus !== null && !whatsappSending}
         />
         <LocationSection
@@ -300,6 +322,7 @@ export default function App() {
         </section>
 
         <FollowUpTable leads={leadsWithWhatsappResponses} />
+        <WhatsappReplies />
         <LeadTable
           leads={leadsWithWhatsappResponses}
           priceGroups={dashboardResult.priceGroups}
