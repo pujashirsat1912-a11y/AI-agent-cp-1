@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hospital Dashboard</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<form id="login" class="box hidden">
+  <h1>Hospital Login</h1>
+  <label>Username<input name="username" required autocomplete="username"></label>
+  <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+  <button>Log in</button><p class="err"></p>
+</form>
+<div id="app" class="hidden">
+  <header><b>Hospital Dashboard</b><span id="who"></span><button id="logout" class="ghost">Log out</button></header>
+  <main>
+    <section class="cards" id="cards"></section>
+    <section class="box"><h2>Patients per day (last 30 days)</h2><div id="chart"></div></section>
+    <section class="box staff">
+      <h2>New call / book appointment</h2>
+      <form id="book" class="grid">
+        <label>Patient name<input name="name" required maxlength="60"></label>
+        <label>Age<input name="age" type="number" min="0" max="120" required></label>
+        <label>Mobile<input name="mobile" inputmode="numeric" required></label>
+        <label>Doctor<select name="doctor"></select></label>
+        <label>Visit date<input name="visitDate" type="date" required></label>
+        <label>Time<input name="time" type="time" required></label>
+        <label>Notes<input name="notes" maxlength="200"></label>
+        <button>Save appointment</button>
+      </form><p class="msg"></p>
+    </section>
+    <section class="box">
+      <h2>Patient list</h2>
+      <div class="bar">
+        <label>From<input id="from" type="date"></label><label>To<input id="to" type="date"></label>
+        <button id="todayBtn" class="ghost">Today</button><button id="monthBtn" class="ghost">Last 30 days</button>
+        <label>Search<input id="search" placeholder="Name or mobile"></label>
+      </div>
+      <div class="bar staff">
+        <button id="export">Download Excel</button><a href="/api/template">Call list template</a>
+        <label>Upload call list (.xlsx)<input id="file" type="file" accept=".xlsx"></label>
+      </div>
+      <p class="msg" id="importMsg"></p>
+      <div class="scroll"><table><thead><tr><th>Name</th><th>Age</th><th>Mobile</th><th>Doctor</th><th>Visit date</th><th>Time</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+    <section class="box admin">
+      <h2>Admin panel: add doctor</h2>
+      <form id="doc" class="grid">
+        <label>Doctor name<input name="name" required></label><label>Speciality<input name="speciality"></label>
+        <label>Login username<input name="username" required></label><label>Password<input name="password" type="password" minlength="6" required></label>
+        <button>Add doctor</button>
+      </form><p class="msg"></p>
+      <h2>Change password</h2>
+      <form id="pass" class="grid">
+        <label>User<select name="username"></select></label><label>New password<input name="password" type="password" minlength="6" required></label>
+        <button>Change password</button>
+      </form><p class="msg"></p>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body></html>

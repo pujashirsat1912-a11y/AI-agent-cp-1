@@ -1,22 +1,44 @@
-# Real Estate CRM Dashboard
+# Hospital Dashboard (Node.js + Excel)
 
-Install dependencies with `npm install`, start the app with `npm run dev`, and create a
-production build with `npm run build`.
+## Run
+1. Install Node.js (LTS version) from nodejs.org
+2. Open a terminal in this folder:
+       npm install
+       npm start
+3. Open http://localhost:3000
 
-The dashboard derives its KPIs, charts, location summaries, and lead tables from the records
-returned by the existing n8n integrations. Upload supports CSV and Excel `.xlsx` files and sends
-the selected file as multipart form data in the `file` field to the existing upload webhook.
+To start with NO sample patients, delete the `data` folder and run `node src/index.js --empty`.
 
-To fetch records from Google Sheets, enable **Get File from Google sheets** and select **Get Leads
-from Google Sheets**. The app sends `action=google_sheets` to the existing n8n lead webhook;
-configure the workflow to route that action to the Google Sheets fetch path. Spreadsheet and sheet
-selection remain managed in n8n because the current workflow does not provide selection metadata.
-No Google credentials or tokens are exposed in the frontend.
+## Logins (change them in the Admin panel on day one)
+| Role      | Username  | Password |
+|-----------|-----------|----------|
+| Admin     | admin     | admin123 |
+| Reception | reception | recep123 |
+| Dr. Mule  | mule      | mule123  |
 
-Follow-up rows display WhatsApp responses when returned data matches a lead by ID, phone, or email.
-Hover or focus the follow-up card to preview the table, or select it to open the full table.
+## Daily use
+- Phone rings: reception fills "New call / book appointment".
+- Calls written in Excel: download the template, fill it (dates as YYYY-MM-DD, time as HH:MM), upload it.
+- Doctor logs in, sees only their own patients and marks Visited / No-show.
+- "Last 30 days" shows the month; "Download Excel" saves the dates selected.
 
-The **Live WhatsApp replies** panel polls the production n8n lead webhook every five seconds using
-`POST` with `{ "action": "get_replies" }`. The endpoint must allow browser requests from this app
-(CORS) and return a JSON array of reply objects with `phone`, `type`, `text`, and `time` fields. A
-top-level `replies`, `body`, or `data` array is also supported.
+## Data
+Everything is stored in `data/hospital.xlsx`. Older records are kept, not deleted.
+- Back it up daily (copy the file).
+- Do not open or edit it while the app is running; use Download Excel instead.
+
+## Before real use
+This is a starter for one computer or a trusted office network. It uses plain HTTP, so do not put it
+on the internet without HTTPS. Patient details are private: limit who can use the computer.
+
+## Project structure
+    src/index.js          start point
+    src/app.js            Express setup
+    src/config/           port, file paths, status list
+    src/models/           Excel storage, users, doctors, appointments, sample data
+    src/routes/           login, appointments, Excel, admin APIs
+    src/middleware/       login check, error handling
+    src/utils/            date and Excel helpers
+    public/               screens (HTML, CSS, JavaScript)
+    data/                 hospital.xlsx (created on first run)
+    node_modules/         created by npm install
