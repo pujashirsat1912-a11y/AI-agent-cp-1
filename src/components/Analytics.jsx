@@ -1,4 +1,5 @@
 import { fmt } from '../data.js'
+import WhatsappStatus from './WhatsappStatus.jsx'
 
 const CHART_COLORS = ['#2563eb', '#7c3aed', '#f97316', '#16a34a', '#0891b2', '#64748b']
 
@@ -59,15 +60,22 @@ function BudgetDistribution({ totals, priceGroups }) {
   )
 }
 
-function WhatsappResults({ rows }) {
+function WhatsappResults({ rows, summary }) {
   return (
     <section className="whatsapp-results-section">
       <div className="whatsapp-results-heading">
         <div>
           <h3>WhatsApp delivery results</h3>
-          <p>Live send and read status from the latest workflow response</p>
+          <p>Accepted means the sending service received the request; delivery and read receipts are not included.</p>
         </div>
       </div>
+      {summary && (
+        <div className="whatsapp-delivery-summary" aria-label="WhatsApp message totals">
+          <div><span>Total messages</span><strong>{fmt(summary.total)}</strong></div>
+          <div><span>Sent / accepted</span><strong className="accepted">{summary.accepted === undefined ? '—' : fmt(summary.accepted)}</strong></div>
+          <div><span>Failed / not sent</span><strong className="failed">{summary.failed === undefined ? '—' : fmt(summary.failed)}</strong></div>
+        </div>
+      )}
       <div className="tbl whatsapp-results-table">
         <table>
           <thead>
@@ -83,16 +91,8 @@ function WhatsappResults({ rows }) {
               <tr key={`${row.id}-${index}`}>
                 <td>{row.name || '—'}</td>
                 <td>{row.phone || '—'}</td>
-                <td>
-                  <span className={`whatsapp-result-status ${row.send === 'Sent' ? 'sent' : row.send === 'Not sent' ? 'failed' : 'unknown'}`}>
-                    {row.send}
-                  </span>
-                </td>
-                <td>
-                  <span className={`whatsapp-result-status ${row.read === 'Read' ? 'read' : row.read === 'Unread' ? 'unread' : 'unknown'}`}>
-                    {row.read}
-                  </span>
-                </td>
+                <td><WhatsappStatus value={row.send} kind="send" /></td>
+                <td><WhatsappStatus value={row.read} kind="read" /></td>
               </tr>
             ))}
           </tbody>
@@ -106,6 +106,7 @@ export default function Analytics({
   totals,
   priceGroups,
   whatsappDeliveryRows,
+  whatsappDeliverySummary,
   showWhatsappResults,
 }) {
   return (
@@ -119,7 +120,9 @@ export default function Analytics({
           <span className="chart-kicker">Live data</span>
         </div>
         <BudgetDistribution totals={totals} priceGroups={priceGroups} />
-        {showWhatsappResults && <WhatsappResults rows={whatsappDeliveryRows} />}
+        {showWhatsappResults && (
+          <WhatsappResults rows={whatsappDeliveryRows} summary={whatsappDeliverySummary} />
+        )}
       </article>
 
       <div className="analytics-side-column">

@@ -36,14 +36,14 @@ function responseRows(payload, depth = 0) {
   if (Array.isArray(payload)) {
     return payload.flatMap((item) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return []
-      return item.json && typeof item.json === 'object'
-        ? responseRows(item.json, depth + 1)
-        : [item]
+      if (item.json && typeof item.json === 'object') return responseRows(item.json, depth + 1)
+      if (item.body && typeof item.body === 'object') return responseRows(item.body, depth + 1)
+      return [item]
     })
   }
   if (typeof payload !== 'object') return []
 
-  for (const key of ['leads', 'results', 'responses', 'messages', 'statuses', 'data', 'items']) {
+  for (const key of ['body', 'leads', 'results', 'responses', 'messages', 'statuses', 'data', 'items']) {
     const value = payload[key]
     if (Array.isArray(value)) {
       return responseRows(value, depth + 1)
@@ -53,7 +53,7 @@ function responseRows(payload, depth = 0) {
       if (nested.length) return nested
     }
   }
-  return getIdentifiers(payload).length ? [payload] : []
+  return getIdentifiers(payload).length || payload.serialNo !== undefined ? [payload] : []
 }
 
 function responseText(record) {
@@ -103,6 +103,64 @@ function firstValue(record, keys) {
   return undefined
 }
 
+function countValue(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return undefined
+  if (typeof value === 'string' && !value.trim()) return undefined
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0 ? count : undefined
+}
+
+function summaryEnvelope(payload, depth = 0) {
+  if (depth > 5 || payload === null || payload === undefined) return null
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const envelope = summaryEnvelope(item, depth + 1)
+      if (envelope) return envelope
+    }
+    return null
+  }
+  if (typeof payload !== 'object') return null
+
+  if (payload.body && typeof payload.body === 'object') {
+    return summaryEnvelope(payload.body, depth + 1)
+  }
+  if (payload.data && typeof payload.data === 'object') {
+    return summaryEnvelope(payload.data, depth + 1)
+  }
+  return payload
+}
+
+export function getWhatsappDeliverySummary(payload) {
+  const envelope = summaryEnvelope(payload)
+  if (!envelope) return null
+
+  const rows = responseRows(payload)
+  const rowStatuses = rows.map(sendStatus)
+  const hasRowStatuses = rowStatuses.some((status) => status !== 'Not returned')
+  let accepted = countValue(firstValue(envelope, ['accepted', 'sent', 'sentCount', 'sent_count']))
+    ?? (hasRowStatuses ? rowStatuses.filter((status) => ['Accepted', 'Sent'].includes(status)).length : undefined)
+  let failed = countValue(firstValue(envelope, ['failed', 'failureCount', 'failure_count', 'notDelivered', 'not_delivered']))
+    ?? (hasRowStatuses ? rowStatuses.filter((status) => status === 'Not sent').length : undefined)
+  const total = countValue(firstValue(envelope, ['totalMessages', 'total_messages', 'total', 'messageCount', 'message_count']))
+    ?? (Array.isArray(envelope.messages) ? envelope.messages.length : undefined)
+    ?? (accepted !== undefined && failed !== undefined ? accepted + failed : undefined)
+
+  if (total === undefined && accepted === undefined && failed === undefined) return null
+
+  if (accepted === undefined && total !== undefined && failed !== undefined) {
+    accepted = Math.max(0, total - failed)
+  }
+  if (failed === undefined && total !== undefined && accepted !== undefined) {
+    failed = Math.max(0, total - accepted)
+  }
+
+  return {
+    total: total ?? (accepted ?? 0) + (failed ?? 0),
+    accepted,
+    failed,
+  }
+}
+
 function booleanValue(value) {
   if (typeof value === 'boolean') return value
   if (typeof value === 'number' && (value === 0 || value === 1)) return value === 1
@@ -115,16 +173,17 @@ function booleanValue(value) {
 
 function sendStatus(record) {
   const value = firstValue(record, [
-    'deliveryStatus', 'delivery_status', 'messageStatus', 'message_status',
-    'sendStatus', 'send_status', 'status', 'sent', 'isSent', 'is_sent',
+    'sendStatus', 'send_status', 'messageStatus', 'message_status',
+    'deliveryStatus', 'delivery_status', 'status', 'sent', 'isSent', 'is_sent',
     'success', 'result', 'whatsappResponse', 'whatsapp_response', 'response', 'message',
   ])
   if (value === undefined) return 'Not returned'
   const boolean = booleanValue(value)
   if (boolean !== null) return boolean ? 'Sent' : 'Not sent'
   const normalized = String(value).toLowerCase().replace(/[_-]+/g, ' ')
-  if (/(not sent|failed|failure|error|reject|undeliver|blocked)/.test(normalized)) return 'Not sent'
-  if (/(sent|deliver|read|seen|success|accepted|queued)/.test(normalized)) return 'Sent'
+  if (normalized === 'accepted') return 'Accepted'
+  if (/(not sent|not delivered|failed|failure|error|reject|undeliver|blocked)/.test(normalized)) return 'Not sent'
+  if (/(sent|deliver|read|seen|success|queued)/.test(normalized)) return 'Sent'
   return 'Not returned'
 }
 
@@ -148,26 +207,39 @@ export function mapWhatsappDeliveryStatuses(payload) {
   const statuses = {}
   for (const row of responseRows(payload)) {
     const identifiers = getIdentifiers(row)
-    if (!identifiers.length) continue
+    const serialNo = Number(row.serialNo)
+    if (!identifiers.length && !Number.isInteger(serialNo)) continue
     const status = {
       send: sendStatus(row),
       read: readStatus(row),
     }
     for (const identifier of identifiers) statuses[identifier] = status
+    if (Number.isInteger(serialNo)) statuses[`serialNo:${serialNo}`] = status
   }
   return statuses
 }
 
-export function getWhatsappDeliveryStatus(lead, statuses) {
+export function getWhatsappDeliveryStatus(lead, statuses, serialNo) {
   for (const identifier of getIdentifiers(lead)) {
     if (statuses[identifier] !== undefined) return statuses[identifier]
+  }
+  if (serialNo !== undefined && statuses[`serialNo:${serialNo}`] !== undefined) {
+    return statuses[`serialNo:${serialNo}`]
   }
   return { send: 'Not returned', read: 'Unavailable' }
 }
 
 export function getWhatsappResponseMessage(payload) {
   if (typeof payload === 'string') return payload
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return ''
-  const message = payload.message ?? payload.error
-  return typeof message === 'string' ? message : ''
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const message = getWhatsappResponseMessage(item)
+      if (message) return message
+    }
+    return ''
+  }
+  if (!payload || typeof payload !== 'object') return ''
+  const message = payload.message ?? payload.error ?? payload.summary
+  if (typeof message === 'string') return message
+  return getWhatsappResponseMessage(payload.body ?? payload.data)
 }

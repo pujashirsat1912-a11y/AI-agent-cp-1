@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmt } from '../data.js'
+import WhatsappStatus from './WhatsappStatus.jsx'
 
 function formatValue(value) {
   if (value === undefined || value === null || value === '') return '—'
@@ -16,7 +17,7 @@ function statusTone(value) {
   const status = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ')
   if (/(inactive|non active|not sent|failed|cancelled|canceled|lost|rejected|not interested|disqualified)/.test(status)) return 'danger'
   if (/(unread|pending|scheduled|follow|progress|this week)/.test(status)) return 'active'
-  if (/(active|qualified|converted|completed|visited|success|sent|read|won)/.test(status)) return 'success'
+  if (/(active|qualified|converted|completed|visited|success|accepted|sent|read|won)/.test(status)) return 'success'
   return 'neutral'
 }
 
@@ -62,12 +63,8 @@ function FollowUpRows({ leads }) {
                 {lead.whatsappSendStatus || lead.whatsappReadStatus
                   ? (
                     <div className="follow-up-whatsapp-status">
-                      <span className={`follow-up-status ${statusTone(lead.whatsappSendStatus)}`}>
-                        {formatValue(lead.whatsappSendStatus)}
-                      </span>
-                      <span className={`follow-up-status ${statusTone(lead.whatsappReadStatus)}`}>
-                        {formatValue(lead.whatsappReadStatus)}
-                      </span>
+                      <WhatsappStatus value={lead.whatsappSendStatus} kind="send" />
+                      <WhatsappStatus value={lead.whatsappReadStatus} kind="read" />
                     </div>
                   )
                   : '—'}

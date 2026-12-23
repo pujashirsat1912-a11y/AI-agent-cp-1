@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { fmt, formatPrice, matchesPriceGroup } from '../data.js'
+import WhatsappStatus from './WhatsappStatus.jsx'
 
 const COLUMN_DEFS = [
   { key: 'name', label: 'Name', always: true },
@@ -11,6 +12,8 @@ const COLUMN_DEFS = [
   { key: 'configuration', label: 'Configuration' },
   { key: 'source', label: 'Source' },
   { key: 'status', label: 'Status' },
+  { key: 'whatsappSendStatus', label: 'WhatsApp send status' },
+  { key: 'whatsappReadStatus', label: 'WhatsApp read status' },
   { key: 'whatsappResponse', label: 'WhatsApp response', always: true },
   { key: 'budget', label: 'Budget', always: true },
   { key: 'priceGroup', label: 'Price group' },
@@ -85,6 +88,8 @@ export default function LeadTable({ leads, priceGroups, tab, selLoc, clearLoc })
                     <td className={['name', 'email', 'loc', 'campaign', 'feedback'].includes(key) ? 'cell-wrap' : ''} key={key}>
                       {key === 'whatsappResponse'
                         ? (l.whatsappResponse || '—')
+                        : key === 'whatsappSendStatus' || key === 'whatsappReadStatus'
+                          ? <WhatsappStatus value={l[key]} kind={key === 'whatsappSendStatus' ? 'send' : 'read'} />
                         : displayValue(l, key, priceGroups)}
                     </td>
                   ))}
