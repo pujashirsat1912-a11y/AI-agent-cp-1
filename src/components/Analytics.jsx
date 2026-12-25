@@ -38,24 +38,24 @@ function BHKDistribution({ totals }) {
   )
 }
 
-function BudgetDistribution({ totals, priceGroups }) {
-  const items = priceGroups.map((group) => ({
-    label: group.label,
-    value: totals.byPrice[group.key] ?? 0,
+function LocationDistribution({ locations }) {
+  const items = locations.map((location) => ({
+    label: location.loc,
+    value: location.n,
   }))
   const max = Math.max(1, ...items.map((item) => item.value))
 
   return (
-    <div className="budget-chart">
+    <div className="location-chart">
       {items.length ? items.map((item) => (
-        <div className="budget-chart-row" key={item.label}>
+        <div className="location-chart-row" key={item.label}>
           <span>{item.label}</span>
-          <div className="budget-chart-track">
+          <div className="location-chart-track">
             <i style={{ width: `${(item.value / max) * 100}%` }} />
           </div>
           <b>{fmt(item.value)}</b>
         </div>
-      )) : <div className="chart-empty">Budget data is not available yet.</div>}
+      )) : <div className="chart-empty">Location data is not available yet.</div>}
     </div>
   )
 }
@@ -104,7 +104,7 @@ function WhatsappResults({ rows, summary }) {
 
 export default function Analytics({
   totals,
-  priceGroups,
+  locations,
   whatsappDeliveryRows,
   whatsappDeliverySummary,
   showWhatsappResults,
@@ -114,12 +114,12 @@ export default function Analytics({
       <article className="card chart-card budget-analysis-card">
         <div className="card-head">
           <div>
-            <h2>Budget analysis</h2>
-            <p>Lead count across budget ranges</p>
+            <h2>Location-wise lead count</h2>
+            <p>Lead volume by location</p>
           </div>
           <span className="chart-kicker">Live data</span>
         </div>
-        <BudgetDistribution totals={totals} priceGroups={priceGroups} />
+        <LocationDistribution locations={locations} />
         {showWhatsappResults && (
           <WhatsappResults rows={whatsappDeliveryRows} summary={whatsappDeliverySummary} />
         )}

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { CalendarDays, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import Sidebar from './components/Sidebar.jsx'
 import Stats from './components/Stats.jsx'
 import Analytics from './components/Analytics.jsx'
@@ -8,6 +8,7 @@ import FollowUpTable from './components/FollowUpTable.jsx'
 import LeadTable from './components/LeadTable.jsx'
 import UploadDialog from './components/UploadDialog.jsx'
 import WhatsappReplies from './components/WhatsappReplies.jsx'
+import LoginPage from './components/LoginPage.jsx'
 import { normalizeN8nResult } from './n8nResult.js'
 import { N8N_DOWNSTREAM_ERROR_MESSAGE, N8N_LEAD_WEBHOOK_URL } from './n8n.js'
 import {
@@ -21,9 +22,7 @@ import {
 
 const EMPTY_RESULT = {
   summary: { totalLeads: 0, locations: 0 },
-  priceCounts: { all: 0 },
-  priceGroups: [],
-  totals: { byBhk: {}, byPrice: { all: 0 } },
+  totals: { byBhk: {} },
   locations: [],
   leads: [],
 }
@@ -36,9 +35,8 @@ function getLeadSerialNo(lead, index) {
 }
 
 export default function App() {
+  const [authenticated, setAuthenticated] = useState(false)
   const [result, setResult] = useState(EMPTY_RESULT)
-  const [tab, setTab] = useState('all')
-  const [dateRange, setDateRange] = useState('all')
   const [selLoc, setSelLoc] = useState(null)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [whatsappOn, setWhatsappOn] = useState(false)
@@ -55,15 +53,7 @@ export default function App() {
   const [whatsappDeliveryStatuses, setWhatsappDeliveryStatuses] = useState({})
   const [whatsappDeliverySummary, setWhatsappDeliverySummary] = useState(null)
 
-  const dashboardResult = useMemo(() => {
-    if (dateRange === 'all') return result
-    const cutoff = Date.now() - Number(dateRange) * 24 * 60 * 60 * 1000
-    const leads = result.leads.filter((lead) => {
-      const date = new Date(lead.dateTime ?? lead.date_time ?? '')
-      return !Number.isNaN(date.getTime()) && date.getTime() >= cutoff
-    })
-    return normalizeN8nResult({ leads, priceGroups: result.priceGroups })
-  }, [dateRange, result])
+  const dashboardResult = result
 
   const leadsWithWhatsappResponses = dashboardResult.leads.map((lead, index) => {
     const deliveryStatus = getWhatsappDeliveryStatus(
@@ -87,7 +77,6 @@ export default function App() {
 
   function handleUploaded(data) {
     setResult(data)
-    setTab('all')
     setSelLoc(null)
     setWhatsappStatus(null)
     setWhatsappResponses({})
@@ -189,7 +178,6 @@ export default function App() {
       const data = normalizeN8nResult(responseData)
       const syncedAt = new Date().toISOString()
       setResult(data)
-      setTab('all')
       setSelLoc(null)
       setWhatsappResponses({})
       setWhatsappStatus(null)
@@ -227,6 +215,10 @@ export default function App() {
           ? 'Connected'
           : 'Disconnected'
 
+  if (!authenticated) {
+    return <LoginPage onLogin={() => setAuthenticated(true)} />
+  }
+
   return (
     <div className="app">
       <Sidebar
@@ -254,18 +246,6 @@ export default function App() {
             <p>Lead management and sales automation</p>
           </div>
           <div className="top-right">
-            <label className="date-filter">
-              <span>Date range</span>
-              <div className="date-filter-control">
-                <CalendarDays size={15} aria-hidden="true" />
-                <select value={dateRange} onChange={(event) => setDateRange(event.target.value)}>
-                  <option value="all">All time</option>
-                  <option value="7">Last 7 days</option>
-                  <option value="30">Last 30 days</option>
-                  <option value="90">Last 90 days</option>
-                </select>
-              </div>
-            </label>
             <div className="user">
               <div className="avatar" aria-hidden="true">R</div>
               <div>
@@ -273,24 +253,22 @@ export default function App() {
                 <span>Channel Partner</span>
               </div>
             </div>
+            <button type="button" className="btn login-logout" onClick={() => setAuthenticated(false)}>
+              Log out
+            </button>
           </div>
         </header>
 
         <Stats summary={dashboardResult.summary} leads={dashboardResult.leads} />
         <Analytics
           totals={dashboardResult.totals}
-          priceGroups={dashboardResult.priceGroups}
+          locations={dashboardResult.locations}
           whatsappDeliveryRows={whatsappDeliveryRows}
           whatsappDeliverySummary={whatsappDeliverySummary}
           showWhatsappResults={whatsappStatus !== null && !whatsappSending}
         />
         <LocationSection
           locations={dashboardResult.locations}
-          priceCounts={dashboardResult.priceCounts}
-          priceGroups={dashboardResult.priceGroups}
-          leads={dashboardResult.leads}
-          tab={tab}
-          setTab={setTab}
           selLoc={selLoc}
           setSelLoc={setSelLoc}
         />
@@ -325,8 +303,6 @@ export default function App() {
         <WhatsappReplies />
         <LeadTable
           leads={leadsWithWhatsappResponses}
-          priceGroups={dashboardResult.priceGroups}
-          tab={tab}
           selLoc={selLoc}
           clearLoc={() => setSelLoc(null)}
         />

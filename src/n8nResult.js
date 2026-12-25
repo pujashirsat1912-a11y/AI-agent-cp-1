@@ -1,5 +1,3 @@
-import { DEFAULT_PRICE_GROUPS } from './data.js'
-
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -59,7 +57,9 @@ function normalizeLead(row, index) {
     throw new Error(`n8n returned an invalid lead at row ${index + 1}.`)
   }
   const loc = firstValue(row, ['loc', 'location', 'locality', 'area', 'campaignName', 'Campaign Name'])
-  const budget = asNumber(firstValue(row, ['budget', 'Budget', 'budgetLakh', 'priceLakh', 'price']))
+  const budgetSource = String(firstValue(row, ['budgetSource', 'budget_source']) ?? '').trim().toLowerCase()
+  const inferredBudget = budgetSource === 'bhk-estimate' || budgetSource === 'feedback'
+  const budget = inferredBudget ? null : asNumber(firstValue(row, ['budget', 'Budget']))
   return {
     ...row,
     i: row.i ?? index,
@@ -70,28 +70,8 @@ function normalizeLead(row, index) {
     siteVisit: firstValue(row, ['siteVisit', 'site_visit']) ?? null,
     dateTime: firstValue(row, ['dateTime', 'date_time']) ?? null,
     budget: budget !== null && budget >= 100000 ? budget / 100000 : budget,
-    priceGroup: firstValue(row, ['priceGroup', 'price_group']) ?? null,
+    priceGroup: inferredBudget ? null : firstValue(row, ['priceGroup', 'price_group']) ?? null,
   }
-}
-
-function countLeads(leads, priceGroups = DEFAULT_PRICE_GROUPS) {
-  return leads.reduce((counts, lead) => {
-    counts.all++
-    if (lead.priceGroup && priceGroups.some((group) => group.key === lead.priceGroup)) {
-      counts[lead.priceGroup]++
-      return counts
-    }
-    if (!Number.isFinite(lead.budget)) return counts
-    const group = DEFAULT_PRICE_GROUPS.find((item) => {
-      const number = lead.budget
-      if (item.key === 'u50') return number < 50
-      if (item.key === '50') return number >= 50 && number < 75
-      if (item.key === '75') return number >= 75 && number < 100
-      return number >= 100
-    })
-    if (group && counts[group.key] !== undefined) counts[group.key]++
-    return counts
-  }, Object.fromEntries([['all', 0], ...priceGroups.map(({ key }) => [key, 0])]))
 }
 
 function groupLeads(leads) {
@@ -165,26 +145,6 @@ export function normalizeN8nResult(response) {
 
   const leads = rows.map(normalizeLead)
   const locations = normalizeLocations(isObject(payload) ? payload.locations : null, leads)
-  const suppliedCounts = isObject(payload) ? payload.priceCounts : null
-  const priceGroups = Array.isArray(payload?.priceGroups)
-    ? payload.priceGroups
-      .filter((group) => isObject(group) && typeof group.key === 'string' && group.key)
-      .map((group) => ({ key: group.key, label: String(group.label ?? group.key) }))
-    : DEFAULT_PRICE_GROUPS
-  const derivedCounts = countLeads(leads, priceGroups)
-  const suppliedByPrice = isObject(payload?.totals?.byPrice) ? payload.totals.byPrice : null
-  const priceCounts = {
-    all: leads.length,
-    ...Object.fromEntries(priceGroups.map(({ key }) => [
-      key,
-      asNumber(suppliedByPrice?.[key] ?? suppliedCounts?.[key] ?? ({
-        u50: suppliedCounts?.under50L,
-        50: suppliedCounts?.['50to75L'],
-        75: suppliedCounts?.['75Lto1Cr'],
-        100: suppliedCounts?.above1Cr,
-      })[key]) ?? derivedCounts[key] ?? 0,
-    ])),
-  }
   const derivedByBhk = leads.reduce((counts, lead) => {
     if (lead.bhk) counts[lead.bhk] = (counts[lead.bhk] ?? 0) + 1
     return counts
@@ -202,9 +162,7 @@ export function normalizeN8nResult(response) {
       totalLeads: asNumber(suppliedSummary?.totalLeads) ?? leads.length,
       locations: asNumber(suppliedSummary?.locations) ?? locations.length,
     },
-    priceCounts,
-    priceGroups,
-    totals: { byBhk, byPrice: priceCounts },
+    totals: { byBhk },
     locations,
     leads,
   }
